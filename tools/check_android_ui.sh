@@ -59,10 +59,15 @@ for font_scale in 1.0 1.5; do
     mkdir -p "$destination"
     adb shell settings put system font_scale "$font_scale"
     adb logcat -c
+    instrumentation_status=0
     timeout 180 adb shell am instrument -w \
         com.walkingbuddy.app.debug.test/com.walkingbuddy.app.SmokeInstrumentation \
-        2>&1 | tee "$destination/instrumentation.log"
+        2>&1 | tee "$destination/instrumentation.log" || instrumentation_status=$?
+    # Collect the failure screenshot before evaluating runner output or exit status.
+    screenshots_status=0
+    adb pull /sdcard/Android/data/com.walkingbuddy.app.debug/files/qa "$destination/screenshots" || screenshots_status=$?
+    if ((instrumentation_status != 0)); then exit "$instrumentation_status"; fi
     # am instrument can return success even when a custom runner reports failure.
     grep -Eq 'PASS: [0-9]+ Walking Buddy integration checks' "$destination/instrumentation.log"
-    adb pull /sdcard/Android/data/com.walkingbuddy.app.debug/files/qa "$destination/screenshots"
+    if ((screenshots_status != 0)); then exit "$screenshots_status"; fi
 done

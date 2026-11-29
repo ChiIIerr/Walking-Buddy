@@ -47,12 +47,73 @@ public final class SmokeInstrumentation extends Instrumentation {
             check(StateStore.get(getTargetContext()).read().steps()==6500,"Progress survives activity restart");assertTag("tab_0");
             checkBackupRecovery(store);
             checkJournalGoals(store);
+            checkManualEntry(store);
             result.putString("stream","\nPASS: "+checks+" Walking Buddy integration checks. Screenshots in external files/qa.\n");result.putInt("checks",checks);finish(Activity.RESULT_OK,result);
         } catch (Throwable e) {
             StringWriter trace = new StringWriter();
             e.printStackTrace(new PrintWriter(trace));
             result.putString("stream", "\nFAIL after " + checks + " checks\n" + trace);
             finish(Activity.RESULT_CANCELED, result);
+        }
+    }
+    private void checkManualEntry(StateStore store) throws Exception {
+        GameState original = StateStore.decode(StateStore.encode(store.read()));
+        try {
+            runOnMainSync(() -> store.update(s -> {
+                s.sensorSteps = 500;
+                s.setManual(1000);
+            }));
+            tap("tab_0");
+            tap("manual_steps");
+            setActiveInput("2000");
+            check(awaitText("Today's total: " + NumberFormat.getIntegerInstance().format(2500) + " steps") != null,
+                    "Manual preview combines the draft with phone steps");
+            // Simulate phone progress: the emulator has no hardware step counter.
+            runOnMainSync(() -> {
+                store.update(s -> s.sensorSteps = 800);
+                activity.sendBroadcast(new Intent(StepService.UPDATE).setPackage(getTargetContext().getPackageName()));
+            });
+            waitForIdleSync();
+            check(awaitText("Phone sensor: " + NumberFormat.getIntegerInstance().format(800) + " steps") != null,
+                    "Open manual editor refreshes the phone count");
+            check(awaitText("Today's total: " + NumberFormat.getIntegerInstance().format(2800) + " steps") != null,
+                    "Manual preview follows automatic progress without changing the draft");
+            capture("07-manual-preview");
+            setActiveInput("200000");
+            tapText("Save steps");
+            check(store.read().manualSteps == 1000 && store.read().sensorSteps == 800,
+                    "Over-limit manual entry preserves both contributions");
+            setActiveInput("0");
+            tapText("Save steps");
+            check(store.read().steps() == 800 && store.read().manualSteps == 0,
+                    "Clearing manual entry keeps the phone contribution");
+
+            tap("manual_steps");
+            setActiveInput("1500");
+            LocalDate entryDay = store.read().day;
+            runOnMainSync(() -> {
+                store.update(s -> s.advance(entryDay.plusDays(1), System.currentTimeMillis()));
+                activity.sendBroadcast(new Intent(StepService.UPDATE).setPackage(getTargetContext().getPackageName()));
+            });
+            waitForIdleSync();
+            check(awaitText("The day changed. Cancel and reopen to enter today's steps.") != null,
+                    "The old editor explains how to enter the new day's steps");
+            AccessibilityNodeInfo save = awaitText("Save steps", false);
+            check(save != null && !save.isEnabled(), "A changed day disables the old editor's save button");
+            tapText("Cancel");
+            check(store.read().steps() == 0 && store.read().history.get(entryDay).steps() == 800,
+                    "An overnight draft cannot rewrite either day's progress");
+        } catch (Exception | AssertionError failure) {
+            try { capture("08-manual-failure"); } catch (IOException | RuntimeException ignored) { }
+            throw failure;
+        } finally {
+            AccessibilityNodeInfo cancel = node(getUiAutomation().getRootInActiveWindow(), false, "Cancel");
+            if (cancel != null) {
+                cancel.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                waitForIdleSync();
+            }
+            runOnMainSync(() -> store.replace(original));
+            relaunch();
         }
     }
     private void checkJournalGoals(StateStore store) throws Exception {
@@ -152,6 +213,20 @@ public final class SmokeInstrumentation extends Instrumentation {
     private AccessibilityNodeInfo node(AccessibilityNodeInfo root,boolean editable,String text){
         if(root==null)return null;if(editable&&root.isEditable())return root;if(!editable&&root.getText()!=null&&root.getText().toString().equalsIgnoreCase(text))return root;
         for(int i=0;i<root.getChildCount();i++){AccessibilityNodeInfo n=node(root.getChild(i),editable,text);if(n!=null)return n;}return null;
+    }
+    private AccessibilityNodeInfo awaitText(String text) {
+        return awaitText(text, null);
+    }
+    private AccessibilityNodeInfo awaitText(String text, Boolean enabled) {
+        // Broadcast delivery and accessibility-tree updates can arrive after the main loop first idles.
+        long deadline = SystemClock.uptimeMillis() + 4000;
+        do {
+            AccessibilityNodeInfo found = node(getUiAutomation().getRootInActiveWindow(), false, text);
+            if (found != null && found.refresh() && (enabled == null || found.isEnabled() == enabled)) return found;
+            SystemClock.sleep(50);
+            waitForIdleSync();
+        } while (SystemClock.uptimeMillis() < deadline);
+        return null;
     }
     private void setActiveInput(String value){
         AccessibilityNodeInfo field=node(getUiAutomation().getRootInActiveWindow(),true,null);if(field==null)throw new AssertionError("No active edit field");

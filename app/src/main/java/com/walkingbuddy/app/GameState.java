@@ -121,6 +121,11 @@ public final class GameState {
         if (value < 0 || value > MAX_DAILY_STEPS - sensorSteps) throw new IllegalArgumentException("Enter between 0 and " + (MAX_DAILY_STEPS - sensorSteps) + " steps.");
         manualSteps = value; reward();
     }
+    /** Apply an editor's value only to the walking day it was opened for. */
+    public void setManual(int value, LocalDate entryDay) {
+        if (!day.equals(entryDay)) throw new IllegalStateException("The day changed. Reopen manual entry for today's steps.");
+        setManual(value);
+    }
     public void setGoal(int value) {
         if (value < 1000 || value > 50000) throw new IllegalArgumentException("Choose a goal from 1,000 to 50,000 steps.");
         goal = value; reward();
