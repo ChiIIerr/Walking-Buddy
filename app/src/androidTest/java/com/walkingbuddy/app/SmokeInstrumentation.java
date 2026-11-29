@@ -98,7 +98,7 @@ public final class SmokeInstrumentation extends Instrumentation {
             waitForIdleSync();
             check(awaitText("The day changed. Cancel and reopen to enter today's steps.") != null,
                     "The old editor explains how to enter the new day's steps");
-            AccessibilityNodeInfo save = node(getUiAutomation().getRootInActiveWindow(), false, "Save steps");
+            AccessibilityNodeInfo save = awaitText("Save steps", false);
             check(save != null && !save.isEnabled(), "A changed day disables the old editor's save button");
             tapText("Cancel");
             check(store.read().steps() == 0 && store.read().history.get(entryDay).steps() == 800,
@@ -215,11 +215,14 @@ public final class SmokeInstrumentation extends Instrumentation {
         for(int i=0;i<root.getChildCount();i++){AccessibilityNodeInfo n=node(root.getChild(i),editable,text);if(n!=null)return n;}return null;
     }
     private AccessibilityNodeInfo awaitText(String text) {
+        return awaitText(text, null);
+    }
+    private AccessibilityNodeInfo awaitText(String text, Boolean enabled) {
         // Broadcast delivery and accessibility-tree updates can arrive after the main loop first idles.
         long deadline = SystemClock.uptimeMillis() + 4000;
         do {
             AccessibilityNodeInfo found = node(getUiAutomation().getRootInActiveWindow(), false, text);
-            if (found != null) return found;
+            if (found != null && found.refresh() && (enabled == null || found.isEnabled() == enabled)) return found;
             SystemClock.sleep(50);
             waitForIdleSync();
         } while (SystemClock.uptimeMillis() < deadline);
