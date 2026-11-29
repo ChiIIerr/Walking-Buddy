@@ -9,8 +9,10 @@ import android.graphics.Typeface;
 import android.graphics.drawable.*;
 import android.net.Uri;
 import android.os.*;
+import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
@@ -39,6 +41,7 @@ public final class MainActivity extends Activity {
     private LocalDate renderedDay;
     private int renderedSteps, renderedUnlocked;
     private String restoredNickname;
+    private Runnable refreshManualEntry;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final BroadcastReceiver updates=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){refresh();}};
     private final Runnable clock=new Runnable(){@Override public void run(){if(resumed){refresh();handler.postDelayed(this,30000);}}};
@@ -74,6 +77,7 @@ public final class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("setup",setup);b.putInt("chosen",chosen);b.putInt("setupGoal",setupGoal);b.putString("exportKind",exportKind);if(setupName!=null)b.putString("setupName",setupName.getText().toString());}
     private void refresh(){
         state=store.read();
+        if (refreshManualEntry != null) refreshManualEntry.run();
         if(renderedDay!=null&&!renderedDay.equals(state.day)){render();return;}
         if(state.adopted&&setup!=2&&((tab==1&&renderedUnlocked!=state.unlockedCount())||(tab==2&&renderedSteps!=state.steps()))){int y=scroll.getScrollY();render();scroll.post(()->scroll.scrollTo(0,y));return;}
         if(tab==0&&state.adopted&&setup!=2&&stepNumber!=null){
@@ -257,7 +261,7 @@ public final class MainActivity extends Activity {
         option("map","Walking scenery",new String[]{"Meadow days","Golden hour","Alpine air"}[state.theme],"edit_scenery",()->new AlertDialog.Builder(this).setTitle("Choose your scenery").setSingleChoiceItems(new String[]{"Meadow days","Golden hour","Alpine air"},state.theme,(d,w)->{store.update(s->s.theme=w);d.dismiss();render();}).setNegativeButton("Close",null).show());
         gap(content,22);section("Step tracking");
         option("foot",state.tracking?"Pause automatic tracking":"Enable automatic tracking",state.tracking?"Counting steps in the background":StepService.available(this)?"Use your phone's step counter":"No step counter on this phone","toggle_tracking",()->{if(state.tracking){store.update(s->{s.tracking=false;s.lastSensor=-1;});stopService(new Intent(this,StepService.class));render();}else enableTracking();});
-        option("plus","Enter today's steps","Add steps from another tracker","settings_manual",this::manualDialog);
+        option("plus","Enter manual steps","Add only steps the phone hasn't counted","settings_manual",this::manualDialog);
         LinearLayout note=column();note.setPadding(dp(6),dp(12),dp(6),0);note.addView(text("Tracking starts when enabled. Keep your phone with you. Battery-saving settings and force-stopping the app can interrupt counting. Reopen Walking Buddy to resume.",12,MUTED,false));content.addView(note);
         gap(content,22);section("Comfort & progress");
         option("moon","Reduce animation",state.reduceMotion?"On · still sprites":"Off · animated buddies","reduce_motion",()->{store.update(s->s.reduceMotion=!s.reduceMotion);render();});
@@ -322,14 +326,87 @@ public final class MainActivity extends Activity {
         if(request==11){if(StepService.allowed(this)){startTracking();requestNotification();}else{toast("You can enter steps manually anytime.");render();}}
     }
     private void manualDialog(){
-        LinearLayout box=column();box.setPadding(dp(24),dp(10),dp(24),dp(8));box.addView(text("Enter only steps that aren't already counted by this app. This replaces today's manual entry, so you can correct it later.",14,MUTED,false));gap(box,12);
-        box.addView(text("Phone sensor: "+n(state.sensorSteps)+" steps",13,GREEN,true));gap(box,12);EditText entry=input(String.valueOf(state.manualSteps),true);entry.setTag("manual_input");box.addView(entry);gap(box,6);box.addView(text("Manual and sensor steps both count toward goals and rewards.",11,MUTED,false));
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Today's manual steps").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save steps",null).create();
-        dialog.setOnShowListener(d->{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTag("manual_save");dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            try{int count=Integer.parseInt(entry.getText().toString());store.update(s->s.setManual(count));dialog.dismiss();render();if(hero!=null)hero.celebrate();}
-            catch(NumberFormatException e){entry.setError("Enter a whole number of steps");}
-            catch(IllegalArgumentException e){entry.setError(e.getMessage());}
-        });});dialog.show();
+        GameState current = store.read();
+        LocalDate entryDay = current.day;
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(10), dp(24), dp(8));
+        box.addView(text(entryDay.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault())), 13, GREEN, true));
+        gap(box, 12);
+        box.addView(text("Enter only steps that aren't already counted by this app. This replaces today's manual entry, so you can correct it later.", 14, MUTED, false));
+        gap(box, 12);
+        TextView sensor = text("", 13, GREEN, true);
+        box.addView(sensor);
+        gap(box, 12);
+        EditText entry = input(String.valueOf(current.manualSteps), true);
+        entry.setTag("manual_input");
+        entry.setId(View.generateViewId());
+        entry.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        entry.setMinimumHeight(dp(54));
+        TextView label = text("Manual steps", 14, INK, true);
+        label.setLabelFor(entry.getId());
+        box.addView(label);
+        gap(box, 6);
+        box.addView(entry);
+        gap(box, 12);
+        TextView total = text("", 15, GREEN, true);
+        box.addView(total);
+        gap(box, 6);
+        box.addView(text("Manual and sensor steps both count toward goals and rewards.", 11, MUTED, false));
+        ScrollView form = new ScrollView(this);
+        form.addView(box);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Today's manual steps")
+                .setView(form).setNegativeButton("Cancel", null).setPositiveButton("Save steps", null).create();
+        Runnable updatePreview = () -> {
+            GameState latest = store.read();
+            sensor.setText("Phone sensor: " + n(latest.sensorSteps) + " steps");
+            boolean sameDay = entryDay.equals(latest.day);
+            Button save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            if (save != null) save.setEnabled(sameDay);
+            if (!sameDay) {
+                total.setText("The day changed. Cancel and reopen to enter today's steps.");
+                return;
+            }
+            int limit = GameState.MAX_DAILY_STEPS - latest.sensorSteps;
+            try {
+                int manual = Integer.parseInt(entry.getText().toString().trim());
+                if (manual >= 0 && manual <= limit) {
+                    total.setText("Today's total: " + n(latest.sensorSteps + manual) + " steps");
+                    return;
+                }
+            } catch (NumberFormatException ignored) { }
+            total.setText("Enter a whole number from 0 to " + n(limit) + " manual steps.");
+        };
+        entry.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable s) { updatePreview.run(); }
+        });
+        dialog.setOnDismissListener(d -> {
+            if (refreshManualEntry == updatePreview) refreshManualEntry = null;
+        });
+        dialog.setOnShowListener(d -> {
+            refreshManualEntry = updatePreview;
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTag("manual_save");
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                try {
+                    int count = Integer.parseInt(entry.getText().toString().trim());
+                    store.update(s -> s.setManual(count, entryDay));
+                    dialog.dismiss();
+                    render();
+                    if (hero != null) hero.celebrate();
+                } catch (NumberFormatException e) {
+                    entry.setError("Enter a whole number of steps");
+                } catch (IllegalArgumentException e) {
+                    entry.setError(e.getMessage());
+                } catch (IllegalStateException e) {
+                    dialog.dismiss();
+                    render();
+                    info("The day changed", "That entry was for " + entryDay + ". Reopen manual entry to enter today's steps.");
+                }
+            });
+            updatePreview.run();
+        });
+        dialog.show();
     }
     private void goalDialog(){
         LinearLayout box=column();box.setPadding(dp(24),dp(10),dp(24),dp(8));box.addView(text("Choose 1,000–50,000 steps. This updates today's goal and the goals for future days. Completed days keep their original goal.",14,MUTED,false));gap(box,14);EditText entry=input(String.valueOf(state.goal),true);entry.setTag("goal_input");box.addView(entry);

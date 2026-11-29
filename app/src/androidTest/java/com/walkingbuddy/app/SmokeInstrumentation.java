@@ -47,12 +47,69 @@ public final class SmokeInstrumentation extends Instrumentation {
             check(StateStore.get(getTargetContext()).read().steps()==6500,"Progress survives activity restart");assertTag("tab_0");
             checkBackupRecovery(store);
             checkJournalGoals(store);
+            checkManualEntry(store);
             result.putString("stream","\nPASS: "+checks+" Walking Buddy integration checks. Screenshots in external files/qa.\n");result.putInt("checks",checks);finish(Activity.RESULT_OK,result);
         } catch (Throwable e) {
             StringWriter trace = new StringWriter();
             e.printStackTrace(new PrintWriter(trace));
             result.putString("stream", "\nFAIL after " + checks + " checks\n" + trace);
             finish(Activity.RESULT_CANCELED, result);
+        }
+    }
+    private void checkManualEntry(StateStore store) throws Exception {
+        GameState original = StateStore.decode(StateStore.encode(store.read()));
+        try {
+            runOnMainSync(() -> store.update(s -> {
+                s.sensorSteps = 500;
+                s.setManual(1000);
+            }));
+            tap("tab_0");
+            tap("manual_steps");
+            setActiveInput("2000");
+            check(node(getUiAutomation().getRootInActiveWindow(), false, "Today's total: "
+                    + NumberFormat.getIntegerInstance().format(2500) + " steps") != null,
+                    "Manual preview combines the draft with phone steps");
+            // Simulate phone progress: the emulator has no hardware step counter.
+            runOnMainSync(() -> {
+                store.update(s -> s.sensorSteps = 800);
+                activity.sendBroadcast(new Intent(StepService.UPDATE).setPackage(getTargetContext().getPackageName()));
+            });
+            waitForIdleSync();
+            check(node(getUiAutomation().getRootInActiveWindow(), false, "Phone sensor: "
+                    + NumberFormat.getIntegerInstance().format(800) + " steps") != null,
+                    "Open manual editor refreshes the phone count");
+            check(node(getUiAutomation().getRootInActiveWindow(), false, "Today's total: "
+                    + NumberFormat.getIntegerInstance().format(2800) + " steps") != null,
+                    "Manual preview follows automatic progress without changing the draft");
+            capture("07-manual-preview");
+            setActiveInput("200000");
+            tapText("Save steps");
+            check(store.read().manualSteps == 1000 && store.read().sensorSteps == 800,
+                    "Over-limit manual entry preserves both contributions");
+            setActiveInput("0");
+            tapText("Save steps");
+            check(store.read().steps() == 800 && store.read().manualSteps == 0,
+                    "Clearing manual entry keeps the phone contribution");
+
+            tap("manual_steps");
+            setActiveInput("1500");
+            LocalDate entryDay = store.read().day;
+            runOnMainSync(() -> {
+                store.update(s -> s.advance(entryDay.plusDays(1), System.currentTimeMillis()));
+                activity.sendBroadcast(new Intent(StepService.UPDATE).setPackage(getTargetContext().getPackageName()));
+            });
+            waitForIdleSync();
+            AccessibilityNodeInfo save = node(getUiAutomation().getRootInActiveWindow(), false, "Save steps");
+            check(save != null && !save.isEnabled(), "A changed day disables the old editor's save button");
+            check(node(getUiAutomation().getRootInActiveWindow(), false,
+                    "The day changed. Cancel and reopen to enter today's steps.") != null,
+                    "The old editor explains how to enter the new day's steps");
+            tapText("Cancel");
+            check(store.read().steps() == 0 && store.read().history.get(entryDay).steps() == 800,
+                    "An overnight draft cannot rewrite either day's progress");
+        } finally {
+            runOnMainSync(() -> store.replace(original));
+            relaunch();
         }
     }
     private void checkJournalGoals(StateStore store) throws Exception {

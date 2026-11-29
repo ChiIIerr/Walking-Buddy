@@ -80,6 +80,10 @@ save a backup first. Restore validates the backup before replacing state and
 pauses automatic tracking. Goal changes affect today and future days; history
 keeps the goal originally used. Rewards cannot be repeated by lowering and
 re-entering a manual total. Distance shown in the journal is an estimate.
+The manual editor shows its date, the latest phone count, and the combined total
+before saving. Enter only steps the phone has not counted. An entry left open
+overnight cannot be applied to the next day; cancel and reopen it for the new day.
+
 Existing version-1 backups remain readable. Backups with duplicate history dates
 or history overlapping the current or a future day are rejected before restore.
 
@@ -125,7 +129,7 @@ which erases its data; export a backup before doing so. Never commit a private k
 
 ## Verification
 
-The project includes 52 deterministic game-rule, journal, and backup tests and a native device
+The project includes 56 deterministic game-rule, journal, and backup tests and a native device
 integration runner. With an emulator or device connected:
 
 ```sh
@@ -139,7 +143,9 @@ adb shell am instrument -w \
 The integration runner resets **only the debug app** and exercises adoption,
 manual step entry, goal rewards, care, navigation, validation, reduced animation,
 backup restore during setup, recovery, and persistence. It writes screenshots to
-the debug app's external `files/qa` directory. See [verification details](docs/VERIFICATION.md).
+the debug app's external `files/qa` directory. Manual-entry checks cover live phone
+counts, combined totals, validation, and the day changing while an editor is open.
+See [verification details](docs/VERIFICATION.md).
 
 GitHub Actions uses Ubuntu 24.04 and Node 24 actions, runs unit tests and lint
 for debug and release, and builds a debug APK plus an **unsigned** release bundle.
