@@ -19,6 +19,67 @@ public class GameStateTest {
     @Test public void delayedOldDaySensorDoesNotCreditToday(){GameState s=newBuddy();sample(s, 1000,1,day);s.advance(day.plusDays(1),now+86400000);sample(s, 1200,1,day);assertEquals(0,s.steps());}
     @Test public void manualAndSensorContributionsCombine(){GameState s=newBuddy();sample(s, 100,1,day);sample(s, 600,1,day);s.setManual(1000);assertEquals(1500,s.steps());assertEquals(500,s.sensorSteps);assertEquals(1000,s.manualSteps);}
     @Test public void manualEditIsAReplacement(){GameState s=newBuddy();s.setManual(1000);s.setManual(1200);assertEquals(1200,s.steps());}
+    @Test public void overnightManualEntryCannotChangeTheNewDayOrItsRewards() {
+        GameState s = newBuddy();
+        s.setManual(6000);
+        s.advance(day.plusDays(1), now + 86400000);
+        sample(s, 100, 1, s.day);
+        sample(s, 600, 1, s.day);
+        int leaves = s.leaves, health = s.health;
+        try {
+            s.setManual(6000, day);
+            fail("Yesterday's editor must not save into the new day");
+        } catch (IllegalStateException expected) { }
+        assertEquals(0, s.manualSteps);
+        assertEquals(500, s.sensorSteps);
+        assertEquals(leaves, s.leaves);
+        assertEquals(health, s.health);
+        assertFalse(s.goalRewarded);
+        assertEquals(6000, s.history.get(day).manual);
+    }
+
+    @Test public void manualEntryForAFutureDayCannotChangeCurrentProgress() {
+        GameState s = newBuddy();
+        s.setManual(1000);
+        int leaves = s.leaves;
+        try {
+            s.setManual(6000, day.plusDays(1));
+            fail("An entry must match the active walking day");
+        } catch (IllegalStateException expected) { }
+        assertEquals(1000, s.manualSteps);
+        assertEquals(leaves, s.leaves);
+        assertFalse(s.goalRewarded);
+    }
+
+    @Test public void datedManualCorrectionKeepsSensorStepsAndCannotRepeatRewards() {
+        GameState s = newBuddy();
+        sample(s, 100, 1, day);
+        sample(s, 1100, 1, day);
+        s.setManual(5000, day);
+        int leaves = s.leaves, health = s.health;
+        s.setManual(0, day);
+        assertEquals(1000, s.steps());
+        s.setManual(5000, day);
+        assertEquals(6000, s.steps());
+        assertEquals(1000, s.sensorSteps);
+        assertEquals(leaves, s.leaves);
+        assertEquals(health, s.health);
+    }
+
+    @Test public void datedManualEntryUsesTheLatestSensorCountForItsLimit() {
+        GameState s = newBuddy();
+        sample(s, 100, 1, day);
+        sample(s, 900, 1, day);
+        s.setManual(GameState.MAX_DAILY_STEPS - 800, day);
+        assertEquals(GameState.MAX_DAILY_STEPS, s.steps());
+        int leaves = s.leaves;
+        try {
+            s.setManual(GameState.MAX_DAILY_STEPS - 799, day);
+            fail("Manual and sensor steps share the daily limit");
+        } catch (IllegalArgumentException expected) { }
+        assertEquals(GameState.MAX_DAILY_STEPS, s.steps());
+        assertEquals(leaves, s.leaves);
+    }
     @Test public void editingStepsCannotRepeatRewards(){GameState s=newBuddy();s.setManual(6000);int leaves=s.leaves;int health=s.health;s.setManual(0);s.setManual(6000);assertEquals(leaves,s.leaves);assertEquals(health,s.health);}
     @Test public void reachingGoalRestoresHealthOnce(){GameState s=newBuddy();s.health=40;s.setManual(6000);assertEquals(55,s.health);s.setManual(8000);assertEquals(55,s.health);assertEquals(23,s.leaves);}
     @Test public void missedDaysLoseHealthEvenIfAppWasClosed(){GameState s=newBuddy();s.advance(day.plusDays(3),now+3*86400000);assertEquals(20,s.health);assertEquals(0,s.streak());}
