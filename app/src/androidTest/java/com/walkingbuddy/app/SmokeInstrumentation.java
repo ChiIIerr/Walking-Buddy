@@ -66,8 +66,7 @@ public final class SmokeInstrumentation extends Instrumentation {
             tap("tab_0");
             tap("manual_steps");
             setActiveInput("2000");
-            check(node(getUiAutomation().getRootInActiveWindow(), false, "Today's total: "
-                    + NumberFormat.getIntegerInstance().format(2500) + " steps") != null,
+            check(awaitText("Today's total: " + NumberFormat.getIntegerInstance().format(2500) + " steps") != null,
                     "Manual preview combines the draft with phone steps");
             // Simulate phone progress: the emulator has no hardware step counter.
             runOnMainSync(() -> {
@@ -75,11 +74,9 @@ public final class SmokeInstrumentation extends Instrumentation {
                 activity.sendBroadcast(new Intent(StepService.UPDATE).setPackage(getTargetContext().getPackageName()));
             });
             waitForIdleSync();
-            check(node(getUiAutomation().getRootInActiveWindow(), false, "Phone sensor: "
-                    + NumberFormat.getIntegerInstance().format(800) + " steps") != null,
+            check(awaitText("Phone sensor: " + NumberFormat.getIntegerInstance().format(800) + " steps") != null,
                     "Open manual editor refreshes the phone count");
-            check(node(getUiAutomation().getRootInActiveWindow(), false, "Today's total: "
-                    + NumberFormat.getIntegerInstance().format(2800) + " steps") != null,
+            check(awaitText("Today's total: " + NumberFormat.getIntegerInstance().format(2800) + " steps") != null,
                     "Manual preview follows automatic progress without changing the draft");
             capture("07-manual-preview");
             setActiveInput("200000");
@@ -99,15 +96,22 @@ public final class SmokeInstrumentation extends Instrumentation {
                 activity.sendBroadcast(new Intent(StepService.UPDATE).setPackage(getTargetContext().getPackageName()));
             });
             waitForIdleSync();
+            check(awaitText("The day changed. Cancel and reopen to enter today's steps.") != null,
+                    "The old editor explains how to enter the new day's steps");
             AccessibilityNodeInfo save = node(getUiAutomation().getRootInActiveWindow(), false, "Save steps");
             check(save != null && !save.isEnabled(), "A changed day disables the old editor's save button");
-            check(node(getUiAutomation().getRootInActiveWindow(), false,
-                    "The day changed. Cancel and reopen to enter today's steps.") != null,
-                    "The old editor explains how to enter the new day's steps");
             tapText("Cancel");
             check(store.read().steps() == 0 && store.read().history.get(entryDay).steps() == 800,
                     "An overnight draft cannot rewrite either day's progress");
+        } catch (Exception | AssertionError failure) {
+            try { capture("08-manual-failure"); } catch (IOException | RuntimeException ignored) { }
+            throw failure;
         } finally {
+            AccessibilityNodeInfo cancel = node(getUiAutomation().getRootInActiveWindow(), false, "Cancel");
+            if (cancel != null) {
+                cancel.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                waitForIdleSync();
+            }
             runOnMainSync(() -> store.replace(original));
             relaunch();
         }
@@ -209,6 +213,17 @@ public final class SmokeInstrumentation extends Instrumentation {
     private AccessibilityNodeInfo node(AccessibilityNodeInfo root,boolean editable,String text){
         if(root==null)return null;if(editable&&root.isEditable())return root;if(!editable&&root.getText()!=null&&root.getText().toString().equalsIgnoreCase(text))return root;
         for(int i=0;i<root.getChildCount();i++){AccessibilityNodeInfo n=node(root.getChild(i),editable,text);if(n!=null)return n;}return null;
+    }
+    private AccessibilityNodeInfo awaitText(String text) {
+        // Broadcast delivery and accessibility-tree updates can arrive after the main loop first idles.
+        long deadline = SystemClock.uptimeMillis() + 4000;
+        do {
+            AccessibilityNodeInfo found = node(getUiAutomation().getRootInActiveWindow(), false, text);
+            if (found != null) return found;
+            SystemClock.sleep(50);
+            waitForIdleSync();
+        } while (SystemClock.uptimeMillis() < deadline);
+        return null;
     }
     private void setActiveInput(String value){
         AccessibilityNodeInfo field=node(getUiAutomation().getRootInActiveWindow(),true,null);if(field==null)throw new AssertionError("No active edit field");
