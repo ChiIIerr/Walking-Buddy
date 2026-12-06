@@ -83,6 +83,9 @@ re-entering a manual total. Distance shown in the journal is an estimate.
 The manual editor shows its date, the latest phone count, and the combined total
 before saving. Enter only steps the phone has not counted. An entry left open
 overnight cannot be applied to the next day; cancel and reopen it for the new day.
+An open editor's text and original date survive Android activity recreation,
+such as rotation. Restoring the editor does not save the draft; Save steps is
+still required. Saved or canceled editors stay closed after recreation.
 
 Existing version-1 backups remain readable. Backups with duplicate history dates
 or history overlapping the current or a future day are rejected before restore.
@@ -145,6 +148,7 @@ manual step entry, goal rewards, care, navigation, validation, reduced animation
 backup restore during setup, recovery, and persistence. It writes screenshots to
 the debug app's external `files/qa` directory. Manual-entry checks cover live phone
 counts, combined totals, validation, and the day changing while an editor is open.
+Activity-recreation checks cover valid, invalid, saved, canceled, and overnight drafts.
 See [verification details](docs/VERIFICATION.md).
 
 GitHub Actions uses Ubuntu 24.04 and Node 24 actions, runs unit tests and lint
