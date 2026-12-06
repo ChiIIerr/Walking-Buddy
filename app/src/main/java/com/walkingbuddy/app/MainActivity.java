@@ -42,6 +42,9 @@ public final class MainActivity extends Activity {
     private int renderedSteps, renderedUnlocked;
     private String restoredNickname;
     private Runnable refreshManualEntry;
+    private AlertDialog manualEditor;
+    private EditText manualInput;
+    private LocalDate manualEntryDay;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final BroadcastReceiver updates=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){refresh();}};
     private final Runnable clock=new Runnable(){@Override public void run(){if(resumed){refresh();handler.postDelayed(this,30000);}}};
@@ -60,6 +63,11 @@ public final class MainActivity extends Activity {
         });
         if(Build.VERSION.SDK_INT<35)getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         setContentView(root);root.requestApplyInsets();render();
+        if (saved != null && state.adopted) {
+            String draftDay = saved.getString("manualDraftDay");
+            String draftText = saved.getString("manualDraftText");
+            if (draftDay != null && draftText != null) manualDialog(LocalDate.parse(draftDay), draftText);
+        }
     }
     @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
     private void registerLegacyReceiver() {
@@ -74,7 +82,18 @@ public final class MainActivity extends Activity {
         refresh();handler.postDelayed(clock,30000);
     }
     @Override protected void onPause(){resumed=false;handler.removeCallbacks(clock);unregisterReceiver(updates);store.save();super.onPause();}
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("setup",setup);b.putInt("chosen",chosen);b.putInt("setupGoal",setupGoal);b.putString("exportKind",exportKind);if(setupName!=null)b.putString("setupName",setupName.getText().toString());}
+    @Override protected void onSaveInstanceState(Bundle b){
+        super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("setup",setup);b.putInt("chosen",chosen);b.putInt("setupGoal",setupGoal);b.putString("exportKind",exportKind);if(setupName!=null)b.putString("setupName",setupName.getText().toString());
+        if (manualEditor != null && manualEditor.isShowing()) {
+            b.putString("manualDraftDay", manualEntryDay.toString());
+            b.putString("manualDraftText", manualInput.getText().toString());
+        }
+    }
+    @Override protected void onDestroy() {
+        if (manualEditor != null) manualEditor.dismiss();
+        refreshManualEntry = null;
+        super.onDestroy();
+    }
     private void refresh(){
         state=store.read();
         if (refreshManualEntry != null) refreshManualEntry.run();
@@ -327,7 +346,10 @@ public final class MainActivity extends Activity {
     }
     private void manualDialog(){
         GameState current = store.read();
-        LocalDate entryDay = current.day;
+        manualDialog(current.day, String.valueOf(current.manualSteps));
+    }
+    private void manualDialog(LocalDate entryDay, String draftText) {
+        if (manualEditor != null) return;
         LinearLayout box = column();
         box.setPadding(dp(24), dp(10), dp(24), dp(8));
         box.addView(text(entryDay.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault())), 13, GREEN, true));
@@ -337,7 +359,7 @@ public final class MainActivity extends Activity {
         TextView sensor = text("", 13, GREEN, true);
         box.addView(sensor);
         gap(box, 12);
-        EditText entry = input(String.valueOf(current.manualSteps), true);
+        EditText entry = input(draftText, true);
         entry.setTag("manual_input");
         entry.setId(View.generateViewId());
         entry.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
@@ -383,9 +405,13 @@ public final class MainActivity extends Activity {
         });
         dialog.setOnDismissListener(d -> {
             if (refreshManualEntry == updatePreview) refreshManualEntry = null;
+            if (manualEditor == dialog) {
+                manualEditor = null;
+                manualInput = null;
+                manualEntryDay = null;
+            }
         });
         dialog.setOnShowListener(d -> {
-            refreshManualEntry = updatePreview;
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTag("manual_save");
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 try {
@@ -406,6 +432,10 @@ public final class MainActivity extends Activity {
             });
             updatePreview.run();
         });
+        manualEditor = dialog;
+        manualInput = entry;
+        manualEntryDay = entryDay;
+        refreshManualEntry = updatePreview;
         dialog.show();
     }
     private void goalDialog(){

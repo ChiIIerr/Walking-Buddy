@@ -78,15 +78,29 @@ public final class SmokeInstrumentation extends Instrumentation {
                     "Open manual editor refreshes the phone count");
             check(awaitText("Today's total: " + NumberFormat.getIntegerInstance().format(2800) + " steps") != null,
                     "Manual preview follows automatic progress without changing the draft");
+            int leaves = store.read().leaves;
+            recreate();
+            check(awaitText("2000") != null, "Activity recreation retains the unsaved manual draft");
+            check(awaitText("Today's total: " + NumberFormat.getIntegerInstance().format(2800) + " steps") != null,
+                    "Restored editor combines its draft with the latest phone count");
+            check(store.read().manualSteps == 1000 && store.read().sensorSteps == 800 && store.read().leaves == leaves,
+                    "Restoring an editor does not save its draft or award rewards");
             capture("07-manual-preview");
             setActiveInput("200000");
             tapText("Save steps");
             check(store.read().manualSteps == 1000 && store.read().sensorSteps == 800,
                     "Over-limit manual entry preserves both contributions");
+            recreate();
+            check(awaitText("200000") != null, "An invalid manual draft survives activity recreation");
+            check(awaitText("Enter a whole number from 0 to " + NumberFormat.getIntegerInstance().format(199200)
+                    + " manual steps.") != null, "Restored invalid draft still shows the current limit");
             setActiveInput("0");
             tapText("Save steps");
             check(store.read().steps() == 800 && store.read().manualSteps == 0,
                     "Clearing manual entry keeps the phone contribution");
+            recreate();
+            check(node(getUiAutomation().getRootInActiveWindow(), false, "Save steps") == null,
+                    "A saved manual editor does not reopen after recreation");
 
             tap("manual_steps");
             setActiveInput("1500");
@@ -96,13 +110,19 @@ public final class SmokeInstrumentation extends Instrumentation {
                 activity.sendBroadcast(new Intent(StepService.UPDATE).setPackage(getTargetContext().getPackageName()));
             });
             waitForIdleSync();
+            recreate();
+            check(awaitText("1500") != null, "An overnight draft survives activity recreation");
             check(awaitText("The day changed. Cancel and reopen to enter today's steps.") != null,
                     "The old editor explains how to enter the new day's steps");
             AccessibilityNodeInfo save = awaitText("Save steps", false);
             check(save != null && !save.isEnabled(), "A changed day disables the old editor's save button");
+            capture("09-overnight-draft");
             tapText("Cancel");
             check(store.read().steps() == 0 && store.read().history.get(entryDay).steps() == 800,
                     "An overnight draft cannot rewrite either day's progress");
+            recreate();
+            check(node(getUiAutomation().getRootInActiveWindow(), false, "Save steps") == null,
+                    "A canceled manual draft does not reopen after recreation");
         } catch (Exception | AssertionError failure) {
             try { capture("08-manual-failure"); } catch (IOException | RuntimeException ignored) { }
             throw failure;
@@ -205,6 +225,19 @@ public final class SmokeInstrumentation extends Instrumentation {
         activity = (MainActivity) startActivitySync(new Intent(getTargetContext(), MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         waitForIdleSync();
+    }
+    private void recreate() {
+        MainActivity previous = activity;
+        ActivityMonitor monitor = addMonitor(MainActivity.class.getName(), null, false);
+        try {
+            runOnMainSync(previous::recreate);
+            Activity next = waitForMonitorWithTimeout(monitor, 5000);
+            check(next instanceof MainActivity && next != previous, "Android recreates the activity");
+            activity = (MainActivity) next;
+            waitForIdleSync();
+        } finally {
+            removeMonitor(monitor);
+        }
     }
     private void check(boolean condition,String label){if(!condition)throw new AssertionError(label);checks++;}
     private View find(View view,String tag){if(tag.equals(view.getTag()))return view;if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++){View found=find(group.getChildAt(i),tag);if(found!=null)return found;}}return null;}
