@@ -48,12 +48,83 @@ public final class SmokeInstrumentation extends Instrumentation {
             checkBackupRecovery(store);
             checkJournalGoals(store);
             checkManualEntry(store);
+            checkSettingsEditors(store);
             result.putString("stream","\nPASS: "+checks+" Walking Buddy integration checks. Screenshots in external files/qa.\n");result.putInt("checks",checks);finish(Activity.RESULT_OK,result);
         } catch (Throwable e) {
             StringWriter trace = new StringWriter();
             e.printStackTrace(new PrintWriter(trace));
             result.putString("stream", "\nFAIL after " + checks + " checks\n" + trace);
             finish(Activity.RESULT_CANCELED, result);
+        }
+    }
+    private void checkSettingsEditors(StateStore store) throws Exception {
+        GameState original = StateStore.decode(StateStore.encode(store.read()));
+        try {
+            tap("tab_3");
+            tap("edit_goal");
+            setActiveInput("9000");
+            recreate();
+            check(awaitText("9000") != null, "The goal draft survives activity recreation");
+            assertTag("edit_goal");
+            check(store.read().goal == original.goal && store.read().leaves == original.leaves,
+                    "Restoring a goal draft leaves the saved goal and rewards alone");
+            capture("10-restored-goal");
+            tapText("Save goal");
+            check(store.read().goal == 9000, "A restored goal can be saved explicitly");
+            recreate();
+            check(node(getUiAutomation().getRootInActiveWindow(), false, "Save goal") == null,
+                    "A saved goal editor stays closed after recreation");
+
+            tap("edit_goal");
+            setActiveInput("0");
+            tapText("Save goal");
+            recreate();
+            check(awaitText("0") != null, "An invalid goal draft survives activity recreation");
+            tapText("Save goal");
+            check(store.read().goal == 9000, "A restored invalid goal is still rejected");
+            tapText("Cancel");
+            recreate();
+            check(node(getUiAutomation().getRootInActiveWindow(), false, "Save goal") == null,
+                    "A canceled goal draft stays closed after recreation");
+
+            tap("edit_name");
+            setActiveInput("Willow");
+            recreate();
+            check(awaitText("Willow") != null, "The nickname draft survives activity recreation");
+            assertTag("edit_name");
+            check(store.read().name.equals(original.name), "Restoring a nickname draft keeps the saved name");
+            capture("11-restored-nickname");
+            tapText("Save name");
+            check(store.read().name.equals("Willow"), "A restored nickname can be saved explicitly");
+            recreate();
+            check(node(getUiAutomation().getRootInActiveWindow(), false, "Save name") == null,
+                    "A saved nickname editor stays closed after recreation");
+
+            tap("edit_name");
+            setActiveInput("");
+            tapText("Save name");
+            recreate();
+            check(awaitText("Your buddy's nickname") != null, "The empty nickname editor reopens after recreation");
+            AccessibilityNodeInfo input = node(getUiAutomation().getRootInActiveWindow(), true, null);
+            check(input != null && input.refresh() && (input.getText() == null || input.getText().length() == 0),
+                    "An empty nickname draft is not replaced with the saved name");
+            tapText("Save name");
+            check(store.read().name.equals("Willow"), "A restored empty nickname is still rejected");
+            tapText("Cancel");
+            recreate();
+            check(node(getUiAutomation().getRootInActiveWindow(), false, "Save name") == null,
+                    "A canceled nickname draft stays closed after recreation");
+        } catch (Exception | AssertionError failure) {
+            try { capture("12-settings-failure"); } catch (IOException | RuntimeException ignored) { }
+            throw failure;
+        } finally {
+            AccessibilityNodeInfo cancel = node(getUiAutomation().getRootInActiveWindow(), false, "Cancel");
+            if (cancel != null) {
+                cancel.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                waitForIdleSync();
+            }
+            runOnMainSync(() -> store.replace(original));
+            relaunch();
         }
     }
     private void checkManualEntry(StateStore store) throws Exception {
