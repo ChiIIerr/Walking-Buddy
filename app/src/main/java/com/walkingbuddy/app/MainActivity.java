@@ -42,9 +42,17 @@ public final class MainActivity extends Activity {
     private int renderedSteps, renderedUnlocked;
     private String restoredNickname;
     private Runnable refreshManualEntry;
-    private AlertDialog manualEditor;
-    private EditText manualInput;
-    private LocalDate manualEntryDay;
+    private Editor openEditor;
+    private enum EditorKind { MANUAL, GOAL, NAME }
+    private static final class Editor {
+        final EditorKind kind;
+        final AlertDialog dialog;
+        final EditText input;
+        final LocalDate day;
+        Editor(EditorKind kind, AlertDialog dialog, EditText input, LocalDate day) {
+            this.kind = kind; this.dialog = dialog; this.input = input; this.day = day;
+        }
+    }
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final BroadcastReceiver updates=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){refresh();}};
     private final Runnable clock=new Runnable(){@Override public void run(){if(resumed){refresh();handler.postDelayed(this,30000);}}};
@@ -67,6 +75,14 @@ public final class MainActivity extends Activity {
             String draftDay = saved.getString("manualDraftDay");
             String draftText = saved.getString("manualDraftText");
             if (draftDay != null && draftText != null) manualDialog(LocalDate.parse(draftDay), draftText);
+            else {
+                String kind = saved.getString("settingsEditorKind");
+                String text = saved.getString("settingsEditorText");
+                if (text != null) {
+                    if (EditorKind.GOAL.name().equals(kind)) goalDialog(text);
+                    else if (EditorKind.NAME.name().equals(kind)) renameDialog(text);
+                }
+            }
         }
     }
     @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
@@ -84,13 +100,19 @@ public final class MainActivity extends Activity {
     @Override protected void onPause(){resumed=false;handler.removeCallbacks(clock);unregisterReceiver(updates);store.save();super.onPause();}
     @Override protected void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);b.putInt("tab",tab);b.putInt("setup",setup);b.putInt("chosen",chosen);b.putInt("setupGoal",setupGoal);b.putString("exportKind",exportKind);if(setupName!=null)b.putString("setupName",setupName.getText().toString());
-        if (manualEditor != null && manualEditor.isShowing()) {
-            b.putString("manualDraftDay", manualEntryDay.toString());
-            b.putString("manualDraftText", manualInput.getText().toString());
+        if (openEditor != null && openEditor.dialog.isShowing()) {
+            if (openEditor.kind == EditorKind.MANUAL) {
+                // Keep the existing manual-draft keys readable across app updates.
+                b.putString("manualDraftDay", openEditor.day.toString());
+                b.putString("manualDraftText", openEditor.input.getText().toString());
+            } else {
+                b.putString("settingsEditorKind", openEditor.kind.name());
+                b.putString("settingsEditorText", openEditor.input.getText().toString());
+            }
         }
     }
     @Override protected void onDestroy() {
-        if (manualEditor != null) manualEditor.dismiss();
+        if (openEditor != null) openEditor.dialog.dismiss();
         refreshManualEntry = null;
         super.onDestroy();
     }
@@ -349,7 +371,7 @@ public final class MainActivity extends Activity {
         manualDialog(current.day, String.valueOf(current.manualSteps));
     }
     private void manualDialog(LocalDate entryDay, String draftText) {
-        if (manualEditor != null) return;
+        if (openEditor != null) return;
         LinearLayout box = column();
         box.setPadding(dp(24), dp(10), dp(24), dp(8));
         box.addView(text(entryDay.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault())), 13, GREEN, true));
@@ -359,11 +381,9 @@ public final class MainActivity extends Activity {
         TextView sensor = text("", 13, GREEN, true);
         box.addView(sensor);
         gap(box, 12);
-        EditText entry = input(draftText, true);
+        EditText entry = editorInput(draftText, true);
         entry.setTag("manual_input");
         entry.setId(View.generateViewId());
-        entry.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-        entry.setMinimumHeight(dp(54));
         TextView label = text("Manual steps", 14, INK, true);
         label.setLabelFor(entry.getId());
         box.addView(label);
@@ -374,10 +394,8 @@ public final class MainActivity extends Activity {
         box.addView(total);
         gap(box, 6);
         box.addView(text("Manual and sensor steps both count toward goals and rewards.", 11, MUTED, false));
-        ScrollView form = new ScrollView(this);
-        form.addView(box);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Today's manual steps")
-                .setView(form).setNegativeButton("Cancel", null).setPositiveButton("Save steps", null).create();
+                .setView(editorForm(box)).setNegativeButton("Cancel", null).setPositiveButton("Save steps", null).create();
         Runnable updatePreview = () -> {
             GameState latest = store.read();
             sensor.setText("Phone sensor: " + n(latest.sensorSteps) + " steps");
@@ -403,14 +421,6 @@ public final class MainActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
             @Override public void afterTextChanged(Editable s) { updatePreview.run(); }
         });
-        dialog.setOnDismissListener(d -> {
-            if (refreshManualEntry == updatePreview) refreshManualEntry = null;
-            if (manualEditor == dialog) {
-                manualEditor = null;
-                manualInput = null;
-                manualEntryDay = null;
-            }
-        });
         dialog.setOnShowListener(d -> {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTag("manual_save");
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
@@ -432,21 +442,83 @@ public final class MainActivity extends Activity {
             });
             updatePreview.run();
         });
-        manualEditor = dialog;
-        manualInput = entry;
-        manualEntryDay = entryDay;
         refreshManualEntry = updatePreview;
-        dialog.show();
+        showEditor(EditorKind.MANUAL, dialog, entry, entryDay);
     }
     private void goalDialog(){
-        LinearLayout box=column();box.setPadding(dp(24),dp(10),dp(24),dp(8));box.addView(text("Choose 1,000–50,000 steps. This updates today's goal and the goals for future days. Completed days keep their original goal.",14,MUTED,false));gap(box,14);EditText entry=input(String.valueOf(state.goal),true);entry.setTag("goal_input");box.addView(entry);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Your daily step goal").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save goal",null).create();
-        dialog.setOnShowListener(d->{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTag("goal_save");dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{int goal=Integer.parseInt(entry.getText().toString());store.update(s->s.setGoal(goal));dialog.dismiss();render();}catch(NumberFormatException e){entry.setError("Enter a whole number");}catch(IllegalArgumentException e){entry.setError(e.getMessage());}});});dialog.show();
+        goalDialog(String.valueOf(store.read().goal));
+    }
+    private void goalDialog(String draftText) {
+        if (openEditor != null) return;
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(10), dp(24), dp(8));
+        box.addView(text("Choose 1,000–50,000 steps. This updates today's goal and the goals for future days. Completed days keep their original goal.", 14, MUTED, false));
+        gap(box, 14);
+        EditText entry = editorInput(draftText, true);
+        entry.setTag("goal_input");
+        box.addView(entry);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Your daily step goal")
+                .setView(editorForm(box)).setNegativeButton("Cancel", null).setPositiveButton("Save goal", null).create();
+        dialog.setOnShowListener(d -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTag("goal_save");
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                try {
+                    int goal = Integer.parseInt(entry.getText().toString());
+                    store.update(s -> s.setGoal(goal));
+                    dialog.dismiss();
+                    render();
+                } catch (NumberFormatException e) {
+                    entry.setError("Enter a whole number");
+                } catch (IllegalArgumentException e) {
+                    entry.setError(e.getMessage());
+                }
+            });
+        });
+        showEditor(EditorKind.GOAL, dialog, entry, null);
     }
     private void renameDialog(){
-        EditText entry=input(state.name,false);entry.setFilters(new InputFilter[]{new InputFilter.LengthFilter(20)});LinearLayout box=column();box.setPadding(dp(24),dp(12),dp(24),dp(10));box.addView(entry);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Your buddy's nickname").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save name",null).create();
-        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String nickname=entry.getText().toString().trim();if(nickname.isEmpty()){entry.setError("Give your buddy a name");return;}store.update(s->s.name=nickname);dialog.dismiss();render();}));dialog.show();
+        renameDialog(store.read().name);
+    }
+    private void renameDialog(String draftText) {
+        if (openEditor != null) return;
+        EditText entry = editorInput(draftText, false);
+        entry.setTag("name_input");
+        entry.setFilters(new InputFilter[]{new InputFilter.LengthFilter(20)});
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(12), dp(24), dp(10));
+        box.addView(entry);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Your buddy's nickname")
+                .setView(editorForm(box)).setNegativeButton("Cancel", null).setPositiveButton("Save name", null).create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String nickname = entry.getText().toString().trim();
+            if (nickname.isEmpty()) { entry.setError("Give your buddy a name"); return; }
+            store.update(s -> s.name = nickname);
+            dialog.dismiss();
+            render();
+        }));
+        showEditor(EditorKind.NAME, dialog, entry, null);
+    }
+    private void showEditor(EditorKind kind, AlertDialog dialog, EditText input, LocalDate day) {
+        Editor editor = new Editor(kind, dialog, input, day);
+        openEditor = editor;
+        dialog.setOnDismissListener(d -> {
+            if (openEditor == editor) {
+                openEditor = null;
+                refreshManualEntry = null;
+            }
+        });
+        dialog.show();
+    }
+    private EditText editorInput(String value, boolean number) {
+        EditText entry = input(value, number);
+        entry.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        entry.setMinimumHeight(dp(54));
+        return entry;
+    }
+    private ScrollView editorForm(View content) {
+        ScrollView form = new ScrollView(this);
+        form.addView(content);
+        return form;
     }
     private void share(){
         Intent send=new Intent(Intent.ACTION_SEND);send.setType("text/plain");send.putExtra(Intent.EXTRA_TEXT,"I walked "+n(state.steps())+" steps today with "+state.name+" in Walking Buddy! "+state.streak()+" day streak · "+n(state.lifetime())+" lifetime steps.");startActivity(Intent.createChooser(send,"Share your little adventure"));
