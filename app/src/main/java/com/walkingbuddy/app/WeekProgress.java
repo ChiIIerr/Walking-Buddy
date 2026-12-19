@@ -31,7 +31,7 @@ final class WeekProgress {
         for (int offset = DAYS - 1; offset >= 0; offset--) {
             LocalDate date = state.day.minusDays(offset);
             GameState.Day progress = offset == 0
-                    ? new GameState.Day(state.sensorSteps, state.manualSteps, state.goal)
+                    ? new GameState.Day(state.sensorSteps, state.goal)
                     : state.history.get(date);
             entries.add(new Entry(date, progress));
             if (progress != null) {

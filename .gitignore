@@ -6,3 +6,5 @@ signing/
 *.keystore
 .DS_Store
 ci-logs/
+
+.kotlin/

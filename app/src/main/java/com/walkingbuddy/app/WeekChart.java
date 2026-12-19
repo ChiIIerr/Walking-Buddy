@@ -15,12 +15,14 @@ final class WeekChart extends View {
     private static final int WALK_COLOR = 0xffb6cbb6;
 
     private final WeekProgress week;
+    private final AppColors.Palette palette;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final String[] dayLabels = new String[WeekProgress.DAYS];
 
-    WeekChart(Context context, WeekProgress week) {
+    WeekChart(Context context, GameState state) {
         super(context);
-        this.week = week;
+        this.week = new WeekProgress(state);
+        this.palette = AppColors.get(context, state.appearance);
         Locale locale = Locale.getDefault();
         DateTimeFormatter dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale);
         NumberFormat numbers = NumberFormat.getIntegerInstance(locale);
@@ -61,16 +63,16 @@ final class WeekChart extends View {
             if (progress != null) {
                 if (progress.steps() > 0) {
                     float barTop = baseline - Math.max(2 * density, chartHeight * progress.steps() / week.scaleMax);
-                    paint.setColor(progress.hit() ? GOAL_REACHED_COLOR : WALK_COLOR);
+                    paint.setColor(progress.hit() ? palette.green : palette.mint);
                     canvas.drawRoundRect(center - columnWidth * 0.25f, barTop,
                             center + columnWidth * 0.25f, baseline, 4 * density, 4 * density, paint);
                 }
                 float goalY = baseline - chartHeight * progress.goal / week.scaleMax;
-                paint.setColor(GOAL_MARKER_COLOR);
+                paint.setColor(palette.muted);
                 canvas.drawLine(center - columnWidth * 0.34f, goalY,
                         center + columnWidth * 0.34f, goalY, paint);
             }
-            paint.setColor(i == week.days.size() - 1 ? MainActivity.GREEN : MainActivity.INK);
+            paint.setColor(i == week.days.size() - 1 ? palette.green : palette.ink);
             canvas.drawText(dayLabels[i], center, baseline + 19 * density, paint);
         }
     }

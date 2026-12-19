@@ -6,11 +6,15 @@ This policy covers the Walking Buddy Android app (com.walkingbuddy.app), maintai
 
 ## Information used on your device
 
-Walking Buddy reads your phone's step counter only after you enable automatic tracking and grant Physical activity permission where Android requires it. It stores step totals, dates, daily goals, walking history, streaks, pet choices and nicknames, care levels, rewards, preferences, and counter baselines locally. These records provide your progress, journal, and virtual-pet features. A device reboot counter is used locally to recognize when the step sensor resets; it is not an advertising or tracking identifier.
+Walking Buddy reads your phone's step counter only after you enable automatic tracking and grant Physical activity permission where Android requires it. It stores step totals, dates, daily goals, walking history, streaks, pet choices and nicknames, health, owned cosmetics, rewards, preferences, and counter baselines locally. These records provide your progress, journal, and virtual-pet features. A device reboot counter is used locally to recognize when the step sensor resets; it is not an advertising or tracking identifier.
 
-Automatic tracking continues when the app is in the background. A health foreground service and an ongoing notification keep the sensor registered. You can pause tracking in Settings or from the notification, or revoke Physical activity permission in Android settings. If you previously enabled tracking, it may resume after a phone restart or app update. Manual entry remains available without sensor permission. Notification permission controls notification visibility; denying it does not itself turn off step tracking.
+Automatic tracking continues when the app is in the background. A health foreground service and an ongoing notification keep the sensor registered. You can pause tracking in Settings or from the notification, or revoke Physical activity permission in Android settings. If you previously enabled tracking, it may resume after a phone restart or app update. Manual step entry is not available. Notification permission controls notification visibility; denying it does not itself turn off step tracking.
 
-The app does not access GPS location, contacts, heart rate, Health Connect, or watch accounts. It has no accounts, advertising, analytics, third-party runtime SDKs, or Internet permission. We do not receive, collect on our servers, sell, or automatically share your walking or pet data.
+With separate permission, Walking Buddy reads daily step totals from Health Connect, including today's existing activity and the past week for your journal. Compatible activity apps or watches must first share their steps with Health Connect. The app uses aggregated totals to avoid counting overlapping sources twice; it never writes health records. Optional background-read permission lets Android schedule local sync, including widget updates, roughly every 15 minutes subject to battery limits. You can disconnect in Walking Buddy Settings or revoke read permissions in Health Connect. Reset stops local sync but does not delete source data from Health Connect or other activity apps.
+
+The home screen widget displays your selected buddy and cosmetics, nickname, current steps, goal, and game health on your launcher. Removing it does not delete your in-app progress.
+
+The app does not access GPS location, contacts, heart rate, or watch accounts directly. It has no accounts, advertising, analytics, or Internet permission. Android Jetpack libraries provide Health Connect access and local scheduled work; they do not upload app data. We do not receive, collect on our servers, sell, or automatically share your walking or pet data.
 
 ## Sharing, files, and external links
 

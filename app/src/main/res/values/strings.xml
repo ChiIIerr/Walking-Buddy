@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_buddy_description">Your walking buddy</string>
+    <string name="widget_description">Your buddy, today’s steps, daily goal, and health.</string>
+    <string name="widget_feed">Feed</string>
+    <string name="widget_feed_description">Feed %1$s. Costs 1 leaf and restores up to 2 health. %2$d leaves available; %3$d meals remaining today.</string>
+    <string name="widget_goal_preview">Goal: 6,000</string>
+    <string name="widget_health_preview">Health 80/100</string>
+    <string name="widget_large_title">Walking Buddy · 4 × 2</string>
+    <string name="widget_quote">Do it for them</string>
+    <string name="widget_square_title">Walking Buddy · 2 × 2</string>
+    <string name="widget_steps_preview">2,700 steps</string>
+    <string name="widget_title">Walking Buddy</string>
+    <string name="widget_wide_title">Walking Buddy · 4 × 1</string>
+</resources>
