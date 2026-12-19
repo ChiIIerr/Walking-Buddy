@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
+import android.graphics.RectF;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.EditText;
@@ -59,6 +60,7 @@ public final class SmokeInstrumentation extends Instrumentation {
             runOnMainSync(() -> {
                 restored.health = 84; restored.leaves = 5;
                 widget(context, restored, BuddyWidgetSquare.class, 156, 180, "07-square");
+                widget(context, restored, BuddyWidgetSquare.class, 156, 172, "07b-pixel-2x2");
                 widget(context, restored, BuddyWidgetSquare.class, 216, 216, "08-square-resized");
                 widget(context, restored, BuddyWidget.class, 300, 172, "09-large");
                 widget(context, restored, BuddyWidgetWide.class, 300, 88, "10-wide");
@@ -98,15 +100,24 @@ public final class SmokeInstrumentation extends Instrumentation {
         try {
             float scale=context.getResources().getDisplayMetrics().density;
             int width=Math.round(w*scale), height=Math.round(h*scale);
-            View view=BuddyWidget.createViews(context,provider,123,state,w,h).apply(context,new FrameLayout(context));
+            View view=BuddyWidget.createViews(context,provider,123,state).apply(context,new FrameLayout(context));
             view.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));
             view.layout(0,0,width,height);
             ImageView image=view.findViewById(R.id.widget_buddy);
             TextView feed=view.findViewById(R.id.widget_feed_label);
-            check(image.getScaleType()==ImageView.ScaleType.FIT_CENTER,"Aspect ratio preserved "+name);
+            check(image.getScaleType()==ImageView.ScaleType.CENTER_CROP,"Aspect ratio preserved "+name);
             float[] matrix=new float[9];image.getImageMatrix().getValues(matrix);
             check(Math.abs(matrix[Matrix.MSCALE_X]-matrix[Matrix.MSCALE_Y])<0.001f,"Uniform artwork scale "+name);
             check(image.getWidth()>0 && image.getHeight()>0,"Visible artwork "+name);
+            RectF filled=new RectF(0,0,image.getDrawable().getIntrinsicWidth(),image.getDrawable().getIntrinsicHeight());
+            image.getImageMatrix().mapRect(filled);
+            check(filled.width()>=image.getWidth()-1 && filled.height()>=image.getHeight()-1,
+                    "Scene covers the measured slot without letterboxing "+name);
+            if (provider==BuddyWidgetSquare.class) {
+                float fontScale=context.getResources().getConfiguration().fontScale;
+                check(image.getHeight()>height*(fontScale>1.2f?.22f:.35f),
+                        "Scene gets a substantial share of the 2x2 widget "+name);
+            }
             check(feed.getWidth()>0 && feed.getHeight()>0 && "Feed".contentEquals(feed.getText()),"Visible Feed "+name);
             check(((TextView)view.findViewById(R.id.widget_steps)).getText().toString().contains("steps"),"Step text "+name);
             Bitmap bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);

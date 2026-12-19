@@ -87,15 +87,20 @@ public class RecoveryGameTest {
         assertEquals(8000,restored.goal);
         assertEquals(3,restored.levelOf(0));assertEquals("Milo",restored.nameOf(0));
     }
-    @Test public void widgetDimensionsBoundedAndResizeResponsive() {
-        for(int type=0;type<3;type++) for(int width:new int[]{1,110,156,300,800})
-            for(int height:new int[]{1,72,140,220,800}) {
-                int[] dims=WidgetPresentation.artSize(type,width,height);
-                assertTrue(dims[0]>0 && dims[0]<=640);assertTrue(dims[1]>0 && dims[1]<=640);
-            }
-        int[] a=WidgetPresentation.artSize(0,156,180);
-        int[] b=WidgetPresentation.artSize(0,240,180);
-        assertTrue((double)b[0]/b[1] > (double)a[0]/a[1]);
+    @Test public void widgetScenesHaveStableLayoutSpecificComposition() {
+        for(int type=0;type<3;type++) {
+            int[] dims=WidgetPresentation.artSize(type);
+            assertTrue(dims[0]>=240 && dims[0]<=640);
+            assertTrue(dims[1]>=240 && dims[1]<=640);
+            double ratio=(double)dims[0]/dims[1];
+            assertTrue("No panoramic strips or extreme portrait crops",ratio>=0.75 && ratio<=1.8);
+        }
+        // Reproduce a portrait 2x2 whose legacy Android options may report
+        // a much smaller landscape min-height. Artwork must not use those
+        // unrelated measurements, which previously yielded a ~5:1 image.
+        assertArrayEquals(new int[]{480,300},WidgetPresentation.artSize(WidgetPresentation.SQUARE));
+        assertEquals(1.6,(double)WidgetPresentation.artSize(WidgetPresentation.SQUARE)[0]
+                / WidgetPresentation.artSize(WidgetPresentation.SQUARE)[1],0.001);
         assertEquals(45,WidgetPresentation.goalPercent(2715,6000));
         assertEquals(100,WidgetPresentation.goalPercent(9000,6000));
     }

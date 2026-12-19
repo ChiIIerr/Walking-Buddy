@@ -1,19 +1,22 @@
 package com.walkingbuddy.app;
 
-/** Device-independent decisions, unit-tested without a launcher. */
+/** Layout-specific artwork dimensions and widget status, independent of launcher orientation. */
 final class WidgetPresentation {
     static final int SQUARE = 0, LARGE = 1, WIDE = 2;
     private WidgetPresentation() {}
-    static int[] artSize(int type, int widthDp, int heightDp) {
-        int w = Math.max(1, widthDp - 18);
-        int h = Math.max(1, heightDp - 18);
-        if (type == SQUARE) h = Math.max(30, h - 90);
-        else if (type == LARGE) w = Math.max(32, (int)((w - 10) * .425f));
-        else w = Math.max(32, (int)((w - 6) * .30f));
-        double scale = Math.min(3.0, 640.0 / Math.max(w, h));
-        return new int[]{Math.max(1, (int)Math.round(w * scale)),
-                         Math.max(1, (int)Math.round(h * scale))};
+
+    /**
+     * The legacy launcher min-width and min-height options can come from different
+     * orientations. Combining them produced a panoramic strip on a portrait 2x2.
+     * Render a well-composed scene for the layout instead. The ImageView uniformly
+     * center-crops the scene to its actual measured bounds, never stretching it.
+     */
+    static int[] artSize(int type) {
+        if (type == SQUARE) return new int[]{480, 300};
+        if (type == LARGE) return new int[]{324, 384};
+        return new int[]{288, 240};
     }
+
     static int goalPercent(int steps, int goal) {
         return goal <= 0 ? 0 : (int)Math.min(100L, Math.max(0L, steps * 100L / goal));
     }

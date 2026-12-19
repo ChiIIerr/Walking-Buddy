@@ -16,7 +16,7 @@ import android.widget.RemoteViews;
 import android.widget.Toast;
 import java.util.Locale;
 
-/** Every widget receives an aspect-ratio-correct image for its own launcher size. */
+/** Each widget uses a composed scene that uniformly fills its measured artwork slot. */
 public class BuddyWidget extends AppWidgetProvider {
     static final String FEED = "com.walkingbuddy.app.FEED_BUDDY";
     static final Class<?>[] PROVIDERS = {BuddyWidget.class, BuddyWidgetWide.class, BuddyWidgetSquare.class};
@@ -64,24 +64,17 @@ public class BuddyWidget extends AppWidgetProvider {
     }
     private static void render(Context context, AppWidgetManager manager, int id,
                                Class<?> provider, GameState state) {
-        int type = provider == BuddyWidgetSquare.class ? WidgetPresentation.SQUARE
-                 : provider == BuddyWidgetWide.class ? WidgetPresentation.WIDE : WidgetPresentation.LARGE;
-        Bundle options = manager.getAppWidgetOptions(id);
-        int w = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,
-            type == WidgetPresentation.SQUARE ? 156 : 300);
-        int h = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,
-            type == WidgetPresentation.WIDE ? 76 : 172);
-        if (w <= 0) w = type == WidgetPresentation.SQUARE ? 156 : 300;
-        if (h <= 0) h = type == WidgetPresentation.WIDE ? 76 : 172;
-        manager.updateAppWidget(id, createViews(context, provider, id, state, w, h));
+        // The host measures the actual view in each orientation. Do not combine
+        // independent minimum size options into an artwork aspect ratio.
+        manager.updateAppWidget(id, createViews(context, provider, id, state));
     }
 
     // Shared by launcher rendering and device tests.
-    static RemoteViews createViews(Context context, Class<?> provider, int id, GameState state, int w, int h) {
+    static RemoteViews createViews(Context context, Class<?> provider, int id, GameState state) {
         int type = provider == BuddyWidgetSquare.class ? WidgetPresentation.SQUARE
                  : provider == BuddyWidgetWide.class ? WidgetPresentation.WIDE : WidgetPresentation.LARGE;
-        int[] dims = WidgetPresentation.artSize(type, w, h);
-        Bitmap portrait = BuddyArt.portrait(context, state, dims[0], dims[1]);
+        int[] dims = WidgetPresentation.artSize(type);
+        Bitmap portrait = BuddyArt.widgetScene(context, state, dims[0], dims[1]);
         int layout = type == WidgetPresentation.SQUARE ? R.layout.buddy_widget_square
                    : type == WidgetPresentation.WIDE ? R.layout.buddy_widget_wide : R.layout.buddy_widget;
         RemoteViews views = new RemoteViews(context.getPackageName(), layout);
@@ -98,7 +91,7 @@ public class BuddyWidget extends AppWidgetProvider {
         int percent = WidgetPresentation.goalPercent(state.steps(), state.goal);
         views.setTextViewText(R.id.widget_goal, String.format(Locale.getDefault(), "%,d goal · %d%%", state.goal, percent));
         views.setTextViewText(R.id.widget_health, !state.adopted ? "Tap to start"
-                : state.health == 0 ? "Needs revival" : "♥ " + state.health + "/100");
+                : state.health == 0 ? "Needs revival" : "Health " + state.health + "/100");
         views.setContentDescription(R.id.widget_health, state.adopted ? "Buddy health " + state.health + " out of 100" : "Choose your first buddy");
         views.setProgressBar(R.id.widget_progress, Math.max(1, state.goal), Math.min(state.goal, state.steps()), false);
         views.setContentDescription(R.id.widget_progress, percent + " percent of daily goal");

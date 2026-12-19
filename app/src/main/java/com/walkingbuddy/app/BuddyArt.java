@@ -3,7 +3,6 @@ package com.walkingbuddy.app;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorMatrix;
@@ -11,7 +10,6 @@ import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import com.walkingbuddy.app.GameState;
 import java.io.IOException;
 import java.io.InputStream;
@@ -259,47 +257,26 @@ final class BuddyArt {
         canvas.restore();
     }
 
-    static Bitmap portrait(Context context, GameState gameState) {
-        return portrait(context, gameState, 320, 240);
-    }
-
-    static Bitmap portrait(Context context, GameState gameState, int i, int i2) {
-        float f;
-        float f2;
-        int i3;
-        Bitmap bitmapCreateBitmap = Bitmap.createBitmap(i, i2, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bitmapCreateBitmap);
+    /**
+     * Compose the background and centered pet at a stable layout-specific ratio.
+     * The widget ImageView clips the scene to its rounded outline after scaling.
+     */
+    static Bitmap widgetScene(Context context, GameState state, int width, int height) {
+        Bitmap image = Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(image);
         Paint paint = new Paint();
         paint.setFilterBitmap(false);
-        Bitmap bitmapAsset = asset(context, new String[]{"meadow", "sunset", "alpine"}[gameState.theme]);
-        float f3 = i;
-        float f4 = i2;
-        float f5 = f3 / f4;
-        int height = bitmapAsset.getHeight();
-        int width = (int) (height * f5);
-        if (width > bitmapAsset.getWidth()) {
-            width = bitmapAsset.getWidth();
-            height = (int) (width / f5);
+        Bitmap background = asset(context,new String[]{"meadow","sunset","alpine"}[state.theme]);
+        float scale = Math.max((float)width/background.getWidth(),(float)height/background.getHeight());
+        float w = background.getWidth()*scale, h = background.getHeight()*scale;
+        canvas.drawBitmap(background,null,new RectF((width-w)/2f,(height-h)/2f,(width+w)/2f,(height+h)/2f),paint);
+        if (state.adopted) {
+            // Sprites include transparent padding. Center a full square sprite
+            // with clear space for ears, hats and sticks in the crop safe area.
+            float size = Math.min(width*.95f,height*.94f);
+            buddy(context,canvas,paint,state.buddy,state.hat,state.stick,state.health,false,0L,
+                    (width-size)/2f,(height-size)/2f,size);
         }
-        canvas.drawBitmap(bitmapAsset, new Rect((bitmapAsset.getWidth() - width) / 2, (bitmapAsset.getHeight() - height) / 2, (bitmapAsset.getWidth() + width) / 2, (bitmapAsset.getHeight() + height) / 2), new Rect(0, 0, i, i2), paint);
-        if (gameState.adopted) {
-            float fMin = Math.min(0.95f * f3, 0.85f * f4);
-            f2 = f4;
-            f = f3;
-            i3 = 1;
-            buddy(context, canvas, paint, gameState.buddy, gameState.hat, gameState.stick, gameState.health, false, 0L, (f3 - fMin) / 2.0f, (f4 - fMin) / 2.0f, fMin);
-        } else {
-            f = f3;
-            f2 = f4;
-            i3 = 1;
-        }
-        Bitmap bitmapCreateBitmap2 = Bitmap.createBitmap(i, i2, Bitmap.Config.ARGB_8888);
-        Canvas canvas2 = new Canvas(bitmapCreateBitmap2);
-        Paint paint2 = new Paint(i3);
-        paint2.setShader(new BitmapShader(bitmapCreateBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
-        float fMin2 = Math.min(i, i2) * 0.16f;
-        canvas2.drawRoundRect(new RectF(0.0f, 0.0f, f, f2), fMin2, fMin2, paint2);
-        bitmapCreateBitmap.recycle();
-        return bitmapCreateBitmap2;
+        return image;
     }
 }

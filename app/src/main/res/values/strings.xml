@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_name">Walking Buddy</string>
     <string name="widget_buddy_description">Your walking buddy</string>
     <string name="widget_description">Your buddy, today’s steps, daily goal, and health.</string>
     <string name="widget_feed">Feed</string>

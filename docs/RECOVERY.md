@@ -21,3 +21,16 @@
 - Verify backup transfer from a real 1.4.1 save before a production upgrade; never reset or uninstall the original app as a prerequisite to testing. Test corrupted, oversized, and version-mismatched backups.
 - Decompilation is not identical to the original hand-written source: continue simplifying the recovered MainActivity, auditing lifecycle and permissions, and adding regression tests. Reconcile legacy tests and improvements individually rather than wholesale-merging old game state.
 - Keep weekly development on this branch, checking the latest head and CI before changes. Do not publish a stable release or overwrite an older release without verified compatibility and signing.
+
+## 1.5.1 Pixel widget follow-up
+
+The user's physical launcher screenshot showed a tiny panoramic scene in the 2×2
+preview. Legacy minimum-width and minimum-height options can describe different
+orientation bounds. Remove their use as a scene aspect ratio, compose each
+scene at a stable layout-specific ratio, and set the image to a uniformly scaled
+center crop with a rounded view outline. Consolidate the square widget footer
+so the scene gets more vertical space and keep Feed separate from the artwork.
+Add regressions for scene composition, uniform scale, filled image bounds,
+and substantial square-widget artwork height. Release code 9, name 1.5.1.
+The preview is labeled distinctly. See RELEASE_SIGNING.md for the original
+certificate and migration gate.
