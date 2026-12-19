@@ -1,62 +1,140 @@
 package com.walkingbuddy.app;
 
-import android.app.*;
-import android.content.*;
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
-import android.os.*;
-import android.view.*;
-import android.view.accessibility.AccessibilityNodeInfo;
-import android.widget.*;
-import java.io.*;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.RectF;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.TextView;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.time.LocalDate;
 
-/** Dependency-free device integration checks, isolated to the .debug app. */
+/** Device smoke tests for the recovered 1.4.1 UI and 1.5.0 widget. Debug installs only. */
 public final class SmokeInstrumentation extends Instrumentation {
     private MainActivity activity;
     private int checks;
-    @Override public void onCreate(Bundle args){super.onCreate(args);start();}
-    @Override public void onStart(){
-        Bundle result=new Bundle();
-        try{
-            StateStore store=StateStore.get(getTargetContext());
-            android.content.SharedPreferences prefs=getTargetContext().getSharedPreferences("walking_buddy",Context.MODE_PRIVATE);
-            prefs.edit().putString("previous_backup","old private progress").putString("unreadable_backup","damaged private progress").commit();
+    private File output;
+    @Override public void onCreate(Bundle args) { super.onCreate(args); start(); }
+    @Override public void onStart() {
+        Bundle result = new Bundle();
+        try {
+            Context context = getTargetContext();
+            check(context.getPackageName().equals("com.walkingbuddy.app.debug"), "Debug target");
+            output = new File(context.getExternalFilesDir(null), "qa");
+            if (!output.exists() && !output.mkdirs()) throw new IllegalStateException("Cannot create QA directory");
+            StateStore store = StateStore.get(context);
             runOnMainSync(store::reset);
-            check(!prefs.contains("previous_backup")&&!prefs.contains("unreadable_backup"),"Reset deletes recovery copies");
-            activity=(MainActivity)startActivitySync(new Intent(getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitForIdleSync();
-            assertTag("starter_0");capture("01-adoption");tap("starter_2");tap("adopt_continue");assertTag("buddy_name");
-            runOnMainSync(()->((EditText)find(activity.getWindow().getDecorView(),"buddy_name")).setText("Scout"));tap("setup_adopt");assertTag("setup_manual");tap("setup_manual");
-            check(store.read().adopted,"Buddy adopted");check(store.read().buddy==2,"Selected fox adopted");check(store.read().name.equals("Scout"),"Nickname saved");
-            tap("manual_steps");setActiveInput("6500");tapText("Save steps");
-            check(store.read().manualSteps==6500,"Manual dialog saves totals");check(store.read().goalRewarded,"Goal reward credited");check(store.read().streak()==1,"Streak displayed");
-            tap("care_feed");check(store.read().food==100,"Feeding restores food");check(store.read().careCount==1,"Care counted");
-            SystemClock.sleep(2200);capture("02-today");tap("tab_1");assertTag("buddy_7");capture("03-buddies");tap("buddy_4");tapText("Close");
-            tap("tab_2");assertTag("share_progress");capture("04-journal");tap("tab_3");assertTag("edit_goal");capture("05-settings");
-            tap("edit_goal");setActiveInput("0");tapText("Save goal");check(store.read().goal==6000,"Invalid goal rejected");setActiveInput("8000");tapText("Save goal");check(store.read().goal==8000,"Goal edited");
-            tap("reduce_motion");check(store.read().reduceMotion,"Reduced animation toggled");
-            tap("privacy");check(node(getUiAutomation().getRootInActiveWindow(),false,"Read online")!=null,"Offline privacy policy includes online link");tapText("Close");
-            tap("about");tapText("Got it");
-            GameState s=store.read();String raw=StateStore.encode(s);GameState copy=StateStore.decode(raw);
-            check(copy.steps()==6500&&copy.name.equals("Scout")&&copy.buddy==2,"Saved state round trip");
-            runOnMainSync(()->{activity.finish();});waitForIdleSync();
-            activity=(MainActivity)startActivitySync(new Intent(getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitForIdleSync();
-            check(StateStore.get(getTargetContext()).read().steps()==6500,"Progress survives activity restart");assertTag("tab_0");
-            result.putString("stream","\nPASS: "+checks+" Walking Buddy integration checks. Screenshots in external files/qa.\n");result.putInt("checks",checks);finish(Activity.RESULT_OK,result);
-        }catch(Throwable e){result.putString("stream","\nFAIL after "+checks+" checks: "+e+"\n");finish(Activity.RESULT_CANCELED,result);}
+            activity = (MainActivity) startActivitySync(new Intent(context, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            waitForIdleSync();
+            tag("setup_restore"); capture("01-adoption");
+            tap("starter_2"); tap("adopt_continue");
+            runOnMainSync(() -> ((EditText) tag("buddy_name")).setText("Scout"));
+            tap("setup_adopt"); tap("setup_later");
+            check(store.read().adopted && store.read().buddy == 2 && store.read().name.equals("Scout"), "Adoption saves selected buddy");
+            runOnMainSync(() -> {
+                store.update(s -> s.syncSteps(LocalDate.now(), 2715, System.currentTimeMillis()));
+                activity.sendBroadcast(new Intent(StepService.UPDATE).setPackage(context.getPackageName()),
+                        context.getPackageName()+".permission.INTERNAL");
+            });
+            waitForIdleSync();
+            check(store.read().steps() == 2715, "Imported step count");
+            capture("02-today");
+            tap("tab_1"); tag("buddy_0"); capture("03-buddies");
+            tap("tab_2"); capture("04-store");
+            tap("tab_3"); tag("share_progress"); capture("05-journal");
+            tap("tab_4"); tag("edit_goal"); tag("edit_name"); capture("06-settings");
+            String installedVersion = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+            check(installedVersion != null && installedVersion.equals(BuildConfig.VERSION_NAME),
+                    "Generated version name matches installed APK metadata");
+            runOnMainSync(() -> check(((TextView) tag("version_footer")).getText().toString()
+                    .startsWith("WALKING BUDDY  " + installedVersion + "\n"), "Settings footer shows installed version"));
+            tap("about");
+            android.view.accessibility.AccessibilityNodeInfo about = getUiAutomation().getRootInActiveWindow();
+            check(about != null && !about.findAccessibilityNodeInfosByText("Version " + installedVersion).isEmpty(),
+                    "About dialog shows installed version");
+            capture("06b-about-version");
+            check(getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK),
+                    "Dismiss About dialog");
+            waitForIdleSync();
+            GameState restored = StateStore.decode(StateStore.encode(store.read()));
+            check(restored.steps()==2715 && restored.name.equals("Scout") && restored.buddy==2, "Version 4 save round trip");
+            runOnMainSync(() -> {
+                restored.health = 84; restored.leaves = 5;
+                widget(context, restored, BuddyWidgetSquare.class, 156, 180, "07-square");
+                widget(context, restored, BuddyWidgetSquare.class, 156, 172, "07b-pixel-2x2");
+                widget(context, restored, BuddyWidgetSquare.class, 216, 216, "08-square-resized");
+                widget(context, restored, BuddyWidget.class, 300, 172, "09-large");
+                widget(context, restored, BuddyWidgetWide.class, 300, 88, "10-wide");
+            });
+            result.putString("stream", "\nPASS: "+checks+" Walking Buddy integration checks. Screenshots in external files/qa.\n");
+            finish(Activity.RESULT_OK, result);
+        } catch (Throwable e) {
+            try { if (activity!=null && output!=null) capture("failure"); } catch (Throwable ignored) {}
+            StringWriter trace = new StringWriter(); e.printStackTrace(new PrintWriter(trace));
+            result.putString("stream", "\nFAIL after "+checks+" checks\n"+trace);
+            finish(Activity.RESULT_CANCELED, result);
+        }
     }
-    private void check(boolean condition,String label){if(!condition)throw new AssertionError(label);checks++;}
-    private View find(View view,String tag){if(tag.equals(view.getTag()))return view;if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++){View found=find(group.getChildAt(i),tag);if(found!=null)return found;}}return null;}
-    private void assertTag(String tag){check(find(activity.getWindow().getDecorView(),tag)!=null,"View present: "+tag);}
-    private void tap(String tag){runOnMainSync(()->{View v=find(activity.getWindow().getDecorView(),tag);if(v==null)throw new AssertionError("Missing "+tag);v.performClick();});waitForIdleSync();SystemClock.sleep(180);}
-    private AccessibilityNodeInfo node(AccessibilityNodeInfo root,boolean editable,String text){
-        if(root==null)return null;if(editable&&root.isEditable())return root;if(!editable&&root.getText()!=null&&root.getText().toString().equalsIgnoreCase(text))return root;
-        for(int i=0;i<root.getChildCount();i++){AccessibilityNodeInfo n=node(root.getChild(i),editable,text);if(n!=null)return n;}return null;
+    private View tag(String tag) {
+        View view=activity.getWindow().getDecorView().findViewWithTag(tag);
+        check(view!=null, "View "+tag); return view;
     }
-    private void setActiveInput(String value){
-        AccessibilityNodeInfo field=node(getUiAutomation().getRootInActiveWindow(),true,null);if(field==null)throw new AssertionError("No active edit field");
-        Bundle args=new Bundle();args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args),"Input edited");waitForIdleSync();
+    private void tap(String name) {
+        runOnMainSync(() -> { check(tag(name).performClick(), "Click "+name); });
+        waitForIdleSync();
     }
-    private void tapText(String text){AccessibilityNodeInfo n=node(getUiAutomation().getRootInActiveWindow(),false,text);if(n==null)throw new AssertionError("No active button "+text);check(n.performAction(AccessibilityNodeInfo.ACTION_CLICK),"Clicked "+text);waitForIdleSync();SystemClock.sleep(250);}
-    private void capture(String name)throws IOException{
-        SystemClock.sleep(250);Bitmap bitmap=getUiAutomation().takeScreenshot();File dir=new File(getTargetContext().getExternalFilesDir(null),"qa");dir.mkdirs();try(OutputStream out=new FileOutputStream(new File(dir,name+".png"))){bitmap.compress(Bitmap.CompressFormat.PNG,100,out);}bitmap.recycle();
+    private void check(boolean condition, String label) {
+        if (!condition) throw new AssertionError(label);
+        checks++;
+    }
+    private void capture(String name) throws Exception {
+        Bitmap bitmap=getUiAutomation().takeScreenshot();
+        check(bitmap!=null, "Screenshot "+name);
+        write(bitmap, name); bitmap.recycle();
+    }
+    private void write(Bitmap bitmap, String name) throws Exception {
+        try (FileOutputStream out = new FileOutputStream(new File(output,name+".png"))) {
+            check(bitmap.compress(Bitmap.CompressFormat.PNG,100,out),"Save "+name);
+        }
+    }
+    private void widget(Context context, GameState state, Class<?> provider, int w, int h, String name) {
+        try {
+            float scale=context.getResources().getDisplayMetrics().density;
+            int width=Math.round(w*scale), height=Math.round(h*scale);
+            View view=BuddyWidget.createViews(context,provider,123,state).apply(context,new FrameLayout(context));
+            view.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));
+            view.layout(0,0,width,height);
+            ImageView image=view.findViewById(R.id.widget_buddy);
+            TextView feed=view.findViewById(R.id.widget_feed_label);
+            check(image.getScaleType()==ImageView.ScaleType.CENTER_CROP,"Aspect ratio preserved "+name);
+            float[] matrix=new float[9];image.getImageMatrix().getValues(matrix);
+            check(Math.abs(matrix[Matrix.MSCALE_X]-matrix[Matrix.MSCALE_Y])<0.001f,"Uniform artwork scale "+name);
+            check(image.getWidth()>0 && image.getHeight()>0,"Visible artwork "+name);
+            RectF filled=new RectF(0,0,image.getDrawable().getIntrinsicWidth(),image.getDrawable().getIntrinsicHeight());
+            image.getImageMatrix().mapRect(filled);
+            check(filled.width()>=image.getWidth()-1 && filled.height()>=image.getHeight()-1,
+                    "Scene covers the measured slot without letterboxing "+name);
+            if (provider==BuddyWidgetSquare.class) {
+                float fontScale=context.getResources().getConfiguration().fontScale;
+                check(image.getHeight()>height*(fontScale>1.2f?.22f:.35f),
+                        "Scene gets a substantial share of the 2x2 widget "+name);
+            }
+            check(feed.getWidth()>0 && feed.getHeight()>0 && "Feed".contentEquals(feed.getText()),"Visible Feed "+name);
+            check(((TextView)view.findViewById(R.id.widget_steps)).getText().toString().contains("steps"),"Step text "+name);
+            Bitmap bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+            view.draw(new Canvas(bitmap));write(bitmap,name);bitmap.recycle();
+        } catch (Exception e) { throw new AssertionError(name,e); }
     }
 }

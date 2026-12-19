@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_background"
+    android:padding="7dp">
+
+    <!-- The scene owns all remaining height. Uniform crop fills it edge to edge. -->
+    <ImageView
+        android:id="@+id/widget_buddy"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_scene_background"
+        android:clipToOutline="true"
+        android:scaleType="centerCrop"
+        android:contentDescription="@string/widget_buddy_description" />
+
+    <TextView
+        android:id="@+id/widget_steps"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        android:textColor="@color/widget_ink"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:text="@string/widget_steps_preview" />
+
+    <TextView
+        android:id="@+id/widget_goal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="1dp"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:textSize="11sp"
+        android:textColor="@color/widget_muted"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:text="@string/widget_goal_preview" />
+
+    <ProgressBar
+        android:id="@+id/widget_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:layout_marginTop="3dp"
+        android:progress="45"
+        android:progressTint="@color/widget_green"
+        android:progressBackgroundTint="#dee8d8"
+        android:contentDescription="@string/widget_goal_preview" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textColor="@color/widget_green"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="@string/widget_title" />
+
+            <TextView
+                android:id="@+id/widget_health"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:textSize="10sp"
+                android:textColor="@color/widget_muted"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="@string/widget_health_preview" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/widget_feed_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="28dp"
+            android:minWidth="46dp"
+            android:layout_marginStart="4dp"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="3dp"
+            android:gravity="center"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:textColor="#ffffff"
+            android:background="@drawable/widget_feed_light"
+            android:text="@string/widget_feed" />
+    </LinearLayout>
+</LinearLayout>

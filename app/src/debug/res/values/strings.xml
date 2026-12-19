@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Walking Buddy Preview</string>
+    <string name="widget_large_title">Walking Buddy Preview · 4 × 2</string>
+    <string name="widget_square_title">Walking Buddy Preview · 2 × 2</string>
+    <string name="widget_wide_title">Walking Buddy Preview · 4 × 1</string>
+</resources>
