@@ -1,0 +1,53 @@
+name: Publish December 13 development preview
+on:
+  push:
+    branches:
+      - release/preview-2026-12-13
+    paths:
+      - .github/workflows/publish-preview-2026-12-13.yml
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: release-preview-2026-12-13
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: v1.1.0-preview.20261213
+      SOURCE_SHA: b8156cc85d61915ff9afe4e9ec2291f0e20dd3cf
+      RUN_ID: '49124049444'
+      APK: Walking-Buddy-1.1.0-preview-2026-12-13.apk
+    steps:
+      - name: Retrieve and verify the tested APK
+        run: |
+          set -euo pipefail
+          test "$(gh run view "$RUN_ID" --repo "$REPO" --json conclusion,headSha --jq '.conclusion + ":" + .headSha')" = "success:$SOURCE_SHA"
+          gh run download "$RUN_ID" --repo "$REPO" --name Walking-Buddy-debug-APK --dir preview
+          mv preview/app-debug.apk "$APK"
+          echo "35b14113118762d43d553d163861374bbfcbec0e67e58a268127fbf904da47f8  $APK" | sha256sum --check
+          unzip -t "$APK"
+          sha256sum "$APK" > SHA256SUMS
+      - name: Publish prerelease
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<'NOTES'
+          Development preview of the latest tested Walking Buddy code (December 13, 2026).
+          
+          Includes the seven stacked development changes:
+          - More reliable handling of paused, delayed and out-of-order step counts.
+          - Backup validation, restore during setup and previous-progress recovery.
+          - Historical daily goals displayed correctly in the weekly journal.
+          - Android emulator UI testing at standard and large text sizes.
+          - Live manual-step previews and protection against saving to the wrong day.
+          - Unsaved manual-step, goal and nickname drafts restored after activity recreation.
+          
+          **Verification:** 56 unit tests, debug/release lint, debug APK and Android test build, unsigned bundle build, and 121 integration assertions at each of two font scales passed in [CI run 49124049444](https://github.com/ChiIIerr/Walking-Buddy/actions/runs/49124049444). Real-phone step-counter and background tracking behavior are not yet verified.
+          
+          **Installation:** Android 8.0 or newer. This debug-signed preview installs separately as `com.walkingbuddy.app.debug`; it does not update the existing release app or automatically transfer its progress. Use the app's backup/export and restore features if you want to copy progress. The APK retains internal version 1.1.0 (code 2). This is not a production-signed update; the original private signing key is not available to CI. All draft PRs and main remain unmerged.
+          NOTES
+          gh release create "$TAG" "$APK" SHA256SUMS --repo "$REPO" --target "$SOURCE_SHA" --prerelease --latest=false --title "Walking Buddy 1.1.0 – December 13 development preview" --notes-file release-notes.md
