@@ -2,7 +2,7 @@
 
 Walking Buddy is an original Android walking companion: daily steps help your pixel-art buddy grow and earn rewards. Progress is stored on the phone.
 
-## Development: 1.5.1
+## Development: 1.5.2
 
 The canonical development branch is **`recovery/1.4.1`**. This is a source-recovery and integration line based on the actual 1.4.1 APK and the December 2026 development history, not a downgrade to 1.1.0. It is a preview, not a production release. See [recovery notes](docs/RECOVERY.md) for the baseline, migration decisions, checks, and remaining work.
 
@@ -20,7 +20,7 @@ Use JDK 17, Android SDK platform 36 and build-tools 35.0.0. The Gradle wrapper a
 ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
 ```
 
-Patch 1.5.1 addresses the Pixel 2 × 2 compressed artwork report and labels the debug installation Walking Buddy Preview.
+Patch 1.5.2 uses the build-generated version label in Settings and About. Patch 1.5.1 addresses the Pixel 2 × 2 compressed artwork report and labels the debug installation Walking Buddy Preview.
 
 Debug APK: `app/build/outputs/apk/debug/app-debug.apk`. It installs as `com.walkingbuddy.app.debug`, separate from production. To try your existing saved progress, export a JSON backup from 1.4.1 and restore it in the preview.
 

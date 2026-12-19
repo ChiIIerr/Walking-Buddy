@@ -7,10 +7,12 @@ android {
         applicationId 'com.walkingbuddy.app'
         minSdk 26
         targetSdk 36
-        versionCode 9
-        versionName '1.5.1'
+        versionCode 10
+        versionName '1.5.2'
         testInstrumentationRunner 'com.walkingbuddy.app.SmokeInstrumentation'
     }
+    // The in-app version labels read the variant's generated version name.
+    buildFeatures { buildConfig true }
     // A developer-signed, non-debuggable release is directly installable by sideloading.
     // Set WB_KEYSTORE / WB_STORE_PASSWORD / WB_KEY_ALIAS / WB_KEY_PASSWORD for your own key.
     def localSigning = new Properties()

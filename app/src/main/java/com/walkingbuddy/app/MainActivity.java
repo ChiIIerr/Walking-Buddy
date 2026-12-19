@@ -1681,7 +1681,7 @@ public final class MainActivity extends ComponentActivity {
             }
         });
         option("lock", "Privacy policy", "Read how your steps and files are handled", "privacy", this::privacyDialog);
-        option("heart", "About Walking Buddy", "Original pixel art · general wellness", "about", new Runnable() { // from class: com.walkingbuddy.app.MainActivity$$ExternalSyntheticLambda24
+        option("heart", "About Walking Buddy", "Version " + BuildConfig.VERSION_NAME + " · Original pixel art", "about", new Runnable() { // from class: com.walkingbuddy.app.MainActivity$$ExternalSyntheticLambda24
             @Override // java.lang.Runnable
             public final void run() {
                 MainActivity.this.lambda$settings$49();
@@ -1694,7 +1694,8 @@ public final class MainActivity extends ComponentActivity {
             }
         });
         gap(this.content, 26);
-        TextView textViewText = text("WALKING BUDDY  1.3.0\nMade for the little walks that matter.", 11.0f, this.MUTED, false);
+        TextView textViewText = text("WALKING BUDDY  " + BuildConfig.VERSION_NAME + "\nMade for the little walks that matter.", 11.0f, this.MUTED, false);
+        textViewText.setTag("version_footer");
         textViewText.setGravity(17);
         textViewText.setLineSpacing(dp(7.0f), 1.0f);
         this.content.addView(textViewText);
@@ -1766,7 +1767,7 @@ public final class MainActivity extends ComponentActivity {
 
     /* JADX INFO: Access modifiers changed from: private */
     public /* synthetic */ void lambda$settings$49() {
-        info("About Walking Buddy", "Walking Buddy is a general wellness and virtual-pet app. Step counts and distance estimates may be incomplete or inaccurate. It is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. Seek a qualified healthcare professional's advice for medical questions. Your buddy's health is a game mechanic, not an assessment of your health.\n\nAll pixel pets, scenery, and icons were created for this app. Walking Buddy is independent and is not affiliated with Step Pals. Art is CC0; source is MIT.\n\nVersion 1.4.1 · Android 8.0 or later.");
+        info("About Walking Buddy", "Version " + BuildConfig.VERSION_NAME + " · Android 8.0 or later.\n\nWalking Buddy is a general wellness and virtual-pet app. Step counts and distance estimates may be incomplete or inaccurate. It is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. Seek a qualified healthcare professional's advice for medical questions. Your buddy's health is a game mechanic, not an assessment of your health.\n\nAll pixel pets, scenery, and icons were created for this app. Walking Buddy is independent and is not affiliated with Step Pals. Art is CC0; source is MIT.");
     }
 
     /* JADX INFO: Access modifiers changed from: private */

@@ -55,6 +55,19 @@ public final class SmokeInstrumentation extends Instrumentation {
             tap("tab_2"); capture("04-store");
             tap("tab_3"); tag("share_progress"); capture("05-journal");
             tap("tab_4"); tag("edit_goal"); tag("edit_name"); capture("06-settings");
+            String installedVersion = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+            check(installedVersion != null && installedVersion.equals(BuildConfig.VERSION_NAME),
+                    "Generated version name matches installed APK metadata");
+            runOnMainSync(() -> check(((TextView) tag("version_footer")).getText().toString()
+                    .startsWith("WALKING BUDDY  " + installedVersion + "\n"), "Settings footer shows installed version"));
+            tap("about");
+            android.view.accessibility.AccessibilityNodeInfo about = getUiAutomation().getRootInActiveWindow();
+            check(about != null && !about.findAccessibilityNodeInfosByText("Version " + installedVersion).isEmpty(),
+                    "About dialog shows installed version");
+            capture("06b-about-version");
+            check(getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK),
+                    "Dismiss About dialog");
+            waitForIdleSync();
             GameState restored = StateStore.decode(StateStore.encode(store.read()));
             check(restored.steps()==2715 && restored.name.equals("Scout") && restored.buddy==2, "Version 4 save round trip");
             runOnMainSync(() -> {

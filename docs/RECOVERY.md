@@ -34,3 +34,12 @@ Add regressions for scene composition, uniform scale, filled image bounds,
 and substantial square-widget artwork height. Release code 9, name 1.5.1.
 The preview is labeled distinctly. See RELEASE_SIGNING.md for the original
 certificate and migration gate.
+
+## 1.5.2: accurate in-app version
+
+The Settings footer and About dialog contained stale hardcoded version strings
+from the recovered source. All in-app version labels now read the variant's
+generated `BuildConfig.VERSION_NAME`. Change versionName and versionCode in
+app/build.gradle only when preparing future releases. The device smoke test
+compares the label and About dialog with Android's installed package version.
+Version code 10, version name 1.5.2.
