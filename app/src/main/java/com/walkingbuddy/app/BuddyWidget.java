@@ -107,8 +107,8 @@ public class BuddyWidget extends AppWidgetProvider {
             palette.dark ? R.drawable.widget_background_dark : R.drawable.widget_background_light);
         views.setTextColor(R.id.widget_name, palette.green);
         views.setTextColor(R.id.widget_steps, palette.ink);
-        views.setTextColor(R.id.widget_goal, palette.muted);
-        views.setTextColor(R.id.widget_health, palette.muted);
+        views.setTextColor(R.id.widget_goal, palette.ink);
+        views.setTextColor(R.id.widget_health, palette.ink);
         String name = state.adopted ? state.name : "Choose a buddy";
         views.setTextViewText(R.id.widget_name, name);
         String count = String.format(Locale.getDefault(), "%,d", state.steps());
@@ -128,7 +128,7 @@ public class BuddyWidget extends AppWidgetProvider {
             views.setViewVisibility(R.id.widget_name, compact ? View.GONE : View.VISIBLE);
             views.setViewVisibility(R.id.widget_goal, compact ? View.GONE : View.VISIBLE);
             views.setViewVisibility(R.id.widget_health_caption, compact ? View.VISIBLE : View.GONE);
-            views.setTextColor(R.id.widget_health_caption, palette.muted);
+            views.setTextColor(R.id.widget_health_caption, palette.ink);
             views.setTextViewText(R.id.widget_health_caption, context.getString(state.adopted
                     ? R.string.widget_health_caption : R.string.widget_buddy_caption));
             if (compact) views.setTextViewText(R.id.widget_health,
@@ -149,7 +149,7 @@ public class BuddyWidget extends AppWidgetProvider {
         String label = WidgetPresentation.feedLabel(state);
         views.setTextViewText(R.id.widget_feed_label, label);
         views.setTextColor(R.id.widget_feed_label, canFeed
-             ? (palette.dark ? Color.parseColor("#111C18") : Color.WHITE) : palette.muted);
+             ? (palette.dark ? Color.parseColor("#111C18") : Color.WHITE) : palette.ink);
         views.setInt(R.id.widget_feed_label, "setBackgroundResource", canFeed
              ? (palette.dark ? R.drawable.widget_feed_dark : R.drawable.widget_feed_light)
              : (palette.dark ? R.drawable.widget_feed_disabled_dark : R.drawable.widget_feed_disabled_light));

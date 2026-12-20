@@ -10,8 +10,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.RectF;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Build;
 import android.view.View;
@@ -209,6 +211,13 @@ public final class SmokeInstrumentation extends Instrumentation {
         }
         check(!visible || complete, "No truncated essential text " + id + " " + name);
         check(!visible || fits, "Essential text fits its width " + id + " " + name);
+        View surface = id == R.id.widget_feed_label ? text : root.findViewById(R.id.widget_root);
+        int background = ((GradientDrawable)surface.getBackground()).getColor().getDefaultColor();
+        double foregroundLuminance = Color.luminance(text.getCurrentTextColor());
+        double backgroundLuminance = Color.luminance(background);
+        double contrast = (Math.max(foregroundLuminance, backgroundLuminance) + .05)
+                / (Math.min(foregroundLuminance, backgroundLuminance) + .05);
+        check(!visible || contrast >= 4.5, "Text contrast " + contrast + " for " + id + " " + name);
     }
     private void squareResize(Context context, GameState state) {
         AppWidgetHostView host = host(context, BuddyWidgetSquare.class);
