@@ -11,6 +11,11 @@
     <string name="widget_quote">Do it for them</string>
     <string name="widget_square_title">Walking Buddy · 2 × 2</string>
     <string name="widget_steps_preview">2,700 steps</string>
+    <string name="widget_steps_value">%1$s steps</string>
+    <string name="widget_goal_description">Daily goal %1$s steps. %2$d percent reached.</string>
+    <string name="widget_health_caption">Health</string>
+    <string name="widget_buddy_caption">Buddy</string>
+    <string name="widget_choose">Choose</string>
     <string name="widget_title">Walking Buddy</string>
     <string name="widget_wide_title">Walking Buddy · 4 × 1</string>
 </resources>

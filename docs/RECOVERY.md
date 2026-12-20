@@ -43,3 +43,25 @@ generated `BuildConfig.VERSION_NAME`. Change versionName and versionCode in
 app/build.gradle only when preparing future releases. The device smoke test
 compares the label and About dialog with Android's installed package version.
 Version code 10, version name 1.5.2.
+
+## Compact widget accessibility
+
+- Start from verified recovery commit `9a78db1`, not the legacy development line.
+- Supply compact and expanded square RemoteViews to Android 12+ launchers. The
+  native host selects a layout using its actual content slot; artwork composition
+  remains fixed and uniformly cropped. Older hosts get the compact fallback.
+- Compact slots retain the scene, full step count, health percentage, progress
+  bar, and a native 48 dp Feed button. Secondary name and written-goal labels
+  return when space permits. Their full descriptions remain accessible in the
+  compact layout. Text autosizing keeps essential values within their bounds;
+  foreground/background text contrast is checked at 4.5:1 or better.
+- Device checks now use AppWidgetHostView itself and resize one host in both
+  directions. They cover 110×140 minimum slots, the reported 156×172 Pixel slot,
+  maximum step/goal values, long names, and dark appearance at both CI font sizes.
+- Keep the Settings/About version regression and compare the installed version
+  code with BuildConfig as well. Future version changes belong in app/build.gradle.
+
+These are native-host emulator checks, not proof of physical Pixel/OEM launcher
+behavior or live Health Connect background operation. Consult the recovery PR's
+latest CI results before treating a new commit as verified. Ongoing work should
+also inspect newer verified PRs targeting `recovery/1.4.1` before making changes.
