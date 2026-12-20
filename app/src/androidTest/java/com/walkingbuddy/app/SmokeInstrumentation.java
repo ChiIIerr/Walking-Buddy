@@ -2,6 +2,10 @@ package com.walkingbuddy.app;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.appwidget.AppWidgetHostView;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -9,9 +13,10 @@ import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.RectF;
 import android.os.Bundle;
+import android.os.Build;
 import android.view.View;
+import android.widget.Button;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 import java.io.File;
@@ -55,9 +60,12 @@ public final class SmokeInstrumentation extends Instrumentation {
             tap("tab_2"); capture("04-store");
             tap("tab_3"); tag("share_progress"); capture("05-journal");
             tap("tab_4"); tag("edit_goal"); tag("edit_name"); capture("06-settings");
-            String installedVersion = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+            android.content.pm.PackageInfo installed = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            String installedVersion = installed.versionName;
             check(installedVersion != null && installedVersion.equals(BuildConfig.VERSION_NAME),
                     "Generated version name matches installed APK metadata");
+            long installedCode = Build.VERSION.SDK_INT >= 28 ? installed.getLongVersionCode() : installed.versionCode;
+            check(installedCode == BuildConfig.VERSION_CODE, "Generated version code matches installed APK metadata");
             runOnMainSync(() -> check(((TextView) tag("version_footer")).getText().toString()
                     .startsWith("WALKING BUDDY  " + installedVersion + "\n"), "Settings footer shows installed version"));
             tap("about");
@@ -77,6 +85,19 @@ public final class SmokeInstrumentation extends Instrumentation {
                 widget(context, restored, BuddyWidgetSquare.class, 216, 216, "08-square-resized");
                 widget(context, restored, BuddyWidget.class, 300, 172, "09-large");
                 widget(context, restored, BuddyWidgetWide.class, 300, 88, "10-wide");
+                GameState limits = StateStore.decode(StateStore.encode(restored));
+                limits.name = "A very long nickname";
+                limits.sensorSteps = GameState.MAX_DAILY_STEPS;
+                limits.goal = 50000;
+                limits.health = 100;
+                widget(context, limits, BuddyWidgetSquare.class, 110, 140, "11-square-minimum-full");
+                widget(context, limits, BuddyWidgetSquare.class, 156, 172, "12-square-large-count");
+                limits.health = 84;
+                limits.leaves = 0;
+                limits.appearance = 2;
+                widget(context, limits, BuddyWidgetSquare.class, 110, 140, "13-square-minimum-dark");
+                widget(context, limits, BuddyWidgetSquare.class, 300, 300, "14-square-expanded-dark");
+                squareResize(context, restored);
             });
             result.putString("stream", "\nPASS: "+checks+" Walking Buddy integration checks. Screenshots in external files/qa.\n");
             finish(Activity.RESULT_OK, result);
@@ -113,9 +134,9 @@ public final class SmokeInstrumentation extends Instrumentation {
         try {
             float scale=context.getResources().getDisplayMetrics().density;
             int width=Math.round(w*scale), height=Math.round(h*scale);
-            View view=BuddyWidget.createViews(context,provider,123,state).apply(context,new FrameLayout(context));
-            view.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));
-            view.layout(0,0,width,height);
+            AppWidgetHostView view = host(context, provider);
+            view.updateAppWidget(BuddyWidget.createViews(context, provider, 123, state));
+            measure(view, width, height);
             ImageView image=view.findViewById(R.id.widget_buddy);
             TextView feed=view.findViewById(R.id.widget_feed_label);
             check(image.getScaleType()==ImageView.ScaleType.CENTER_CROP,"Aspect ratio preserved "+name);
@@ -127,14 +148,77 @@ public final class SmokeInstrumentation extends Instrumentation {
             check(filled.width()>=image.getWidth()-1 && filled.height()>=image.getHeight()-1,
                     "Scene covers the measured slot without letterboxing "+name);
             if (provider==BuddyWidgetSquare.class) {
-                float fontScale=context.getResources().getConfiguration().fontScale;
-                check(image.getHeight()>height*(fontScale>1.2f?.22f:.35f),
+                check(image.getHeight()>height*(w<120?.20f:.30f),
                         "Scene gets a substantial share of the 2x2 widget "+name);
+                check(feed instanceof Button && feed.getWidth() >= 48*scale-1 && feed.getHeight() >= 48*scale-1,
+                        "Feed has a native button role and a 48dp touch target " + name);
+                check(feed.hasOnClickListeners(), "Feed or open action is wired " + name);
+                check(feed.getContentDescription() != null && feed.getContentDescription().length() > 0,
+                        "Feed has an accessible action description " + name);
+                for (int textId : new int[]{R.id.widget_steps, R.id.widget_goal, R.id.widget_health,
+                        R.id.widget_health_caption, R.id.widget_feed_label}) readable(view, textId, name);
+                boolean expanded = Build.VERSION.SDK_INT >= 31 && w >= WidgetPresentation.SQUARE_EXPANDED_WIDTH
+                        && h >= WidgetPresentation.squareExpandedHeight(context.getResources().getConfiguration().fontScale);
+                check((view.findViewById(R.id.widget_goal).getVisibility() == View.VISIBLE) == expanded,
+                        "Host chooses the size-appropriate square layout " + name);
+                check(view.findViewById(R.id.widget_progress).getContentDescription().toString()
+                        .contains(String.format(java.util.Locale.getDefault(), "%,d", state.goal)),
+                        "Goal remains accessible in compact layouts " + name);
+                check(image.getContentDescription().toString().contains(state.name),
+                        "Full nickname remains accessible " + name);
             }
-            check(feed.getWidth()>0 && feed.getHeight()>0 && "Feed".contentEquals(feed.getText()),"Visible Feed "+name);
+            check(feed.getWidth()>0 && feed.getHeight()>0
+                    && WidgetPresentation.feedLabel(state).contentEquals(feed.getText()),"Visible Feed status "+name);
             check(((TextView)view.findViewById(R.id.widget_steps)).getText().toString().contains("steps"),"Step text "+name);
             Bitmap bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
             view.draw(new Canvas(bitmap));write(bitmap,name);bitmap.recycle();
         } catch (Exception e) { throw new AssertionError(name,e); }
+    }
+    private AppWidgetHostView host(Context context, Class<?> provider) {
+        ComponentName component = new ComponentName(context, provider);
+        AppWidgetProviderInfo info = null;
+        for (AppWidgetProviderInfo candidate : AppWidgetManager.getInstance(context).getInstalledProviders())
+            if (component.equals(candidate.provider)) { info = candidate; break; }
+        check(info != null, "Registered widget provider " + provider.getSimpleName());
+        AppWidgetHostView host = new AppWidgetHostView(context);
+        host.setAppWidget(123, info);
+        // Width/height in these tests represent the launcher's available content slot.
+        host.setPadding(0, 0, 0, 0);
+        return host;
+    }
+    private void measure(View view, int width, int height) {
+        // Native responsive-layout selection and text autosizing may request a second pass.
+        for (int pass = 0; pass < 3; pass++) {
+            view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+            view.layout(0, 0, width, height);
+        }
+    }
+    private void readable(View root, int id, String name) {
+        TextView text = root.findViewById(id);
+        boolean visible = text.getVisibility() == View.VISIBLE;
+        android.text.Layout layout = text.getLayout();
+        check(!visible || (layout != null && layout.getLineCount() > 0), "Text is laid out " + id + " " + name);
+        boolean complete = true, fits = true;
+        if (layout != null) for (int line = 0; line < layout.getLineCount(); line++) {
+            complete &= layout.getEllipsisCount(line) == 0;
+            fits &= layout.getLineWidth(line) <= text.getWidth() - text.getCompoundPaddingLeft()
+                    - text.getCompoundPaddingRight() + 1;
+        }
+        check(!visible || complete, "No truncated essential text " + id + " " + name);
+        check(!visible || fits, "Essential text fits its width " + id + " " + name);
+    }
+    private void squareResize(Context context, GameState state) {
+        AppWidgetHostView host = host(context, BuddyWidgetSquare.class);
+        host.updateAppWidget(BuddyWidget.createViews(context, BuddyWidgetSquare.class, 123, state));
+        float density = context.getResources().getDisplayMetrics().density;
+        for (int[] size : new int[][]{{300, 300}, {156, 172}, {300, 300}}) {
+            measure(host, Math.round(size[0]*density), Math.round(size[1]*density));
+            boolean expanded = size[1] >= WidgetPresentation.squareExpandedHeight(
+                    context.getResources().getConfiguration().fontScale);
+            check((host.findViewById(R.id.widget_name).getVisibility() == View.VISIBLE) == expanded,
+                    "Existing host switches square details after resize");
+            readable(host, R.id.widget_steps, "resize");
+        }
     }
 }
