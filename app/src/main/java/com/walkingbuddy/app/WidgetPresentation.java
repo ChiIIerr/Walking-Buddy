@@ -3,7 +3,6 @@ package com.walkingbuddy.app;
 /** Layout-specific artwork dimensions and widget status, independent of launcher orientation. */
 final class WidgetPresentation {
     static final int SQUARE = 0, LARGE = 1, WIDE = 2;
-    static final int SQUARE_EXPANDED_WIDTH = 156;
     private WidgetPresentation() {}
 
     /**
@@ -24,6 +23,10 @@ final class WidgetPresentation {
     static int squareExpandedHeight(float fontScale) {
         // Keep room for the scene when the host uses enlarged system text.
         return 200 + Math.round(80 * Math.max(0, fontScale - 1));
+    }
+    static int squareExpandedWidth(float fontScale) {
+        // The health text shares its row with a fixed-size accessible button.
+        return 156 + Math.round(88 * Math.max(0, fontScale - 1));
     }
     static boolean canFeed(GameState s) {
         return s.adopted && s.health > 0 && s.health < 100 && s.leaves > 0 && s.feedsToday < GameState.MAX_DAILY_FEEDS;

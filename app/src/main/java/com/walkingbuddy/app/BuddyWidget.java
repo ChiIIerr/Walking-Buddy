@@ -85,7 +85,7 @@ public class BuddyWidget extends AppWidgetProvider {
         if (type == WidgetPresentation.SQUARE && Build.VERSION.SDK_INT >= 31) {
             Map<SizeF, RemoteViews> sizes = new LinkedHashMap<>();
             sizes.put(new SizeF(110, 140), createLayout(context, provider, id, state, portrait, true));
-            sizes.put(new SizeF(WidgetPresentation.SQUARE_EXPANDED_WIDTH,
+            sizes.put(new SizeF(WidgetPresentation.squareExpandedWidth(context.getResources().getConfiguration().fontScale),
                     WidgetPresentation.squareExpandedHeight(context.getResources().getConfiguration().fontScale)),
                     createLayout(context, provider, id, state, portrait, false));
             return new RemoteViews(sizes);

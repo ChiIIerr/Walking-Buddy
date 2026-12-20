@@ -97,6 +97,8 @@ public final class SmokeInstrumentation extends Instrumentation {
                 limits.appearance = 2;
                 widget(context, limits, BuddyWidgetSquare.class, 110, 140, "13-square-minimum-dark");
                 widget(context, limits, BuddyWidgetSquare.class, 300, 300, "14-square-expanded-dark");
+                limits.health = 100;
+                widget(context, limits, BuddyWidgetSquare.class, 156, 300, "15-square-tall-narrow");
                 squareResize(context, restored);
             });
             result.putString("stream", "\nPASS: "+checks+" Walking Buddy integration checks. Screenshots in external files/qa.\n");
@@ -157,7 +159,7 @@ public final class SmokeInstrumentation extends Instrumentation {
                         "Feed has an accessible action description " + name);
                 for (int textId : new int[]{R.id.widget_steps, R.id.widget_goal, R.id.widget_health,
                         R.id.widget_health_caption, R.id.widget_feed_label}) readable(view, textId, name);
-                boolean expanded = Build.VERSION.SDK_INT >= 31 && w >= WidgetPresentation.SQUARE_EXPANDED_WIDTH
+                boolean expanded = Build.VERSION.SDK_INT >= 31 && w >= WidgetPresentation.squareExpandedWidth(context.getResources().getConfiguration().fontScale)
                         && h >= WidgetPresentation.squareExpandedHeight(context.getResources().getConfiguration().fontScale);
                 check((view.findViewById(R.id.widget_goal).getVisibility() == View.VISIBLE) == expanded,
                         "Host chooses the size-appropriate square layout " + name);
@@ -214,8 +216,10 @@ public final class SmokeInstrumentation extends Instrumentation {
         float density = context.getResources().getDisplayMetrics().density;
         for (int[] size : new int[][]{{300, 300}, {156, 172}, {300, 300}}) {
             measure(host, Math.round(size[0]*density), Math.round(size[1]*density));
-            boolean expanded = size[1] >= WidgetPresentation.squareExpandedHeight(
-                    context.getResources().getConfiguration().fontScale);
+            float fontScale = context.getResources().getConfiguration().fontScale;
+            boolean expanded = Build.VERSION.SDK_INT >= 31
+                    && size[0] >= WidgetPresentation.squareExpandedWidth(fontScale)
+                    && size[1] >= WidgetPresentation.squareExpandedHeight(fontScale);
             check((host.findViewById(R.id.widget_name).getVisibility() == View.VISIBLE) == expanded,
                     "Existing host switches square details after resize");
             readable(host, R.id.widget_steps, "resize");
